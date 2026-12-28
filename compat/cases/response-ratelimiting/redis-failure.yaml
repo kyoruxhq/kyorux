@@ -1,0 +1,39 @@
+id: response-ratelimiting-redis-failure
+description: A failed Redis lookup allows traffic by default and rejects it in strict mode.
+source:
+  path: spec/03-plugins/24-response-rate-limiting/04-access_spec.lua
+  scenario: Redis policy keeps working if an error occurs in fault-tolerant mode
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      host: "${ECHO_HOST}"
+      port: "${ECHO_PORT}"
+      routes:
+        - name: open
+          paths: [/open]
+          plugins:
+            - name: response-ratelimiting
+              config:
+                policy: redis
+                redis: { host: 127.0.0.1, port: 1, timeout: 100 }
+                limits: { video: { day: 1 } }
+        - name: strict
+          paths: [/strict]
+          plugins:
+            - name: response-ratelimiting
+              config:
+                policy: redis
+                redis: { host: 127.0.0.1, port: 1, timeout: 100 }
+                fault_tolerant: false
+                limits: { video: { day: 1 } }
+steps:
+  - request: { method: GET, target: /open }
+    expect:
+      response: { status: 200, headers: { absent: [x-ratelimit-remaining-video-day] } }
+      upstream: { count: 1, headers: { absent: [x-ratelimit-remaining-video] } }
+  - request: { method: GET, target: /strict }
+    expect:
+      response: { status: 500, json: { message: An unexpected error occurred } }
+      upstream: { count: 0 }

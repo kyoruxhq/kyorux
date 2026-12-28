@@ -1,0 +1,39 @@
+id: strip-path
+description: Strip whichever configured prefix matched the request.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: strips subsequent calls to an route with different [paths]
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: strip
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: strip
+          protocols: [http]
+          paths: [/x/y/z, /z/y/x]
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /x/y/z/get
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /get
+  - request:
+      method: GET
+      target: /z/y/x/get
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /get

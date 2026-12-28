@@ -1,0 +1,20 @@
+_format_version: '3.0'
+_transform: false
+basicauth_credentials:
+- consumer:
+    id: def4f7d3-9863-5ad2-8fa9-c949bf26f55e
+  password: 842faf78f227656e9448a6e8db7c3f67f320f174
+  username: bond
+consumers:
+- username: bob
+services:
+- name: auth
+  plugins:
+  - name: basic-auth
+  routes:
+  - name: auth
+    paths:
+    - /
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}

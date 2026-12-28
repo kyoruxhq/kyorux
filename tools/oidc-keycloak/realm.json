@@ -1,0 +1,40 @@
+{
+  "realm": "kyorux",
+  "enabled": true,
+  "sslRequired": "none",
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "users": [{
+    "username": "alice",
+    "enabled": true,
+    "email": "alice@example.test",
+    "emailVerified": true,
+    "firstName": "Alice",
+    "lastName": "Test",
+    "credentials": [{"type": "password", "value": "alice-pass", "temporary": false}]
+  }],
+  "clients": [{
+    "clientId": "web",
+    "secret": "web-secret",
+    "protocol": "openid-connect",
+    "publicClient": false,
+    "standardFlowEnabled": true,
+    "redirectUris": ["http://kc-web.test/callback"],
+    "attributes": {
+      "pkce.code.challenge.method": "S256",
+      "access.token.lifespan": "10",
+      "post.logout.redirect.uris": "http://kc-web.test/bye"
+    },
+    "protocolMappers": [{
+      "name": "web-audience",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "config": {
+        "included.client.audience": "web",
+        "access.token.claim": "true",
+        "introspection.token.claim": "true",
+        "id.token.claim": "false"
+      }
+    }]
+  }]
+}

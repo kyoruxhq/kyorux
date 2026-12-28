@@ -1,0 +1,69 @@
+id: hmac-auth-defaults
+description: Require a signed date and target, reject SHA-1 and support anonymous authentication.
+source:
+  path: spec/02-integration/05-proxy/91-kyorux_plugin_defaults_spec.lua
+  scenario: Kyorux signed date and target defaults with a fixed date and extended test skew
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  consumers: [{username: alice}, {username: guest}]
+  hmacauth_credentials: [{consumer: alice, username: client, secret: client-secret}]
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/auth]
+          plugins:
+            - name: hmac-auth
+              config: {clock_skew: 4102444800}
+        - paths: [/optional]
+          plugins:
+            - name: hmac-auth
+              config: {anonymous: guest}
+steps:
+  - request:
+      method: GET
+      target: /auth?key=1&key=2
+      headers:
+        - [X-Date, 'Tue, 15 Nov 1994 08:12:31 GMT']
+        - [Proxy-Authorization, 'Hmac username="client", algorithm="hmac-sha256", headers="x-date request-line", signature="dTSZSKBZZ0PvAEqjrOvezplimXA79KIccJLObv52wn8="']
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          absent: [Proxy-Authorization]
+          equals: {X-Consumer-Username: alice, X-Credential-Identifier: client}
+  - request:
+      method: GET
+      target: /auth
+      headers:
+        - [Date, 'Tue, 15 Nov 1994 08:12:31 GMT']
+        - [Authorization, 'Hmac username="client", algorithm="hmac-sha256", headers="date", signature="LnS3mrF/e8aYpGEJ5dhD3XMdPgAKoTcoDYObRts/VwA="']
+    expect:
+      response: {status: 401, json: {message: HMAC signature cannot be verified}}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /auth
+      headers:
+        - [Date, 'Tue, 15 Nov 1994 08:12:31 GMT']
+        - [Authorization, 'Hmac username="client", algorithm="hmac-sha256", headers="@request-target", signature="qxZF+8HdNBhlWJUdDxPyQWdWklaiuRvodwkKXEIA+3c="']
+    expect:
+      response: {status: 401, json: {message: HMAC signature cannot be verified}}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /auth
+      headers:
+        - [Date, 'Tue, 15 Nov 1994 08:12:31 GMT']
+        - [Authorization, 'Hmac username="client", algorithm="hmac-sha1", headers="date @request-target", signature="qnyFiigFxO1rfRLLQw63SlTbZus="']
+    expect:
+      response: {status: 401, json: {message: HMAC signature cannot be verified}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /optional}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers: {equals: {X-Anonymous-Consumer: 'true', X-Consumer-Username: guest}}

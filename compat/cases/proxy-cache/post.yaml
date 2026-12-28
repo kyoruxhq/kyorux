@@ -1,0 +1,35 @@
+id: proxy-cache-post
+description: An explicitly cacheable POST replays its complete response without varying by request body.
+source:
+  path: spec/03-plugins/31-proxy-cache/02-access_spec.lua
+  scenario: Caches non-default request methods when configured.
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          paths: [/]
+          plugins:
+            - name: proxy-cache
+              config:
+                strategy: memory
+                request_method: [POST]
+                content_type: ["application/*"]
+steps:
+  - request: {method: POST, target: /post, body: first}
+    expect:
+      response:
+        status: 200
+        headers: {equals: {X-Cache-Status: Miss}}
+        json: {method: POST, body: first}
+      upstream: {count: 1, method: POST, body: first}
+  - request: {method: POST, target: /post, body: second}
+    expect:
+      response:
+        status: 200
+        headers: {equals: {X-Cache-Status: Hit}, present: [Age]}
+        json: {method: POST, body: first}
+      upstream: {count: 0}

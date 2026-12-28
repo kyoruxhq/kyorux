@@ -1,0 +1,35 @@
+id: acl-hide-supplied-groups
+description: Clear client-supplied group aliases when hide_groups_header is enabled.
+source:
+  path: spec/03-plugins/18-acl/02-access_spec.lua
+  scenario: Simple lists / should not send x-consumer-groups header when hide_groups_header flag true
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes: [{paths: [/]}]
+      plugins:
+        - name: key-auth
+        - name: acl
+          config: {allow: [staff], hide_groups_header: true}
+  consumers:
+    - username: member
+      acls: [{group: staff}]
+      keyauth_credentials: [{key: member-key}]
+steps:
+  - request: {method: GET, target: /, headers: [[apikey, member-key]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          absent: [x-consumer-groups, x-authenticated-groups]
+  - request: {method: GET, target: /, headers: [[apikey, member-key], [x-consumer-groups, supplied], [x_consumer_groups, supplied], [x-authenticated_groups, supplied]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          absent: [x-consumer-groups, x_consumer_groups, x-authenticated_groups]

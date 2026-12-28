@@ -1,0 +1,101 @@
+id: session-cookie
+description: Issue a session after key auth, exchange cookies between engines and log out by POST or DELETE.
+source:
+  path: spec/03-plugins/30-session/01-access_spec.lua
+  scenario: Cookie works as authentication after initial auth plugin
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: app
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: app
+          protocols: [http]
+          paths: [/]
+  plugins:
+    - name: session
+      config:
+        secret: "shared-session-fixture-for-both-engines"
+        audience: testing
+        cookie_name: app_session
+        request_headers: [audience, subject, id]
+        response_headers: [subject, id]
+        read_body_for_logout: true
+        logout_post_arg: sign_out
+    - name: key-auth
+      config: {anonymous: nobody}
+  consumers:
+    - username: nobody
+      plugins:
+        - name: request-termination
+          config: {status_code: 403, message: Forbidden}
+    - username: coop
+      id: 11111111-1111-4111-8111-111111111111
+      custom_id: client
+      keyauth_credentials: [{key: fixture, id: 22222222-2222-4222-8222-222222222222}]
+steps:
+  - browser: {}
+    request: {method: GET, target: /}
+    expect: &blocked
+      response: {status: 403, headers: {absent: [set-cookie]}}
+      upstream: {count: 0}
+  - browser: {}
+    request: {method: DELETE, target: '/?session_logout'}
+    expect: *blocked
+  - browser: {save: signed}
+    request: {method: GET, target: /, headers: [[apikey, fixture]]}
+    expect:
+      response:
+        status: 200
+        headers:
+          present: [set-cookie, session-id]
+          equals: {session-subject: coop}
+      upstream: {count: 1, headers: {absent: [session-subject, apikey]}}
+  - browser: {cross_check: true}
+    request: {method: GET, target: '/?session_logout'}
+    expect:
+      response: {status: 200, headers: {absent: [set-cookie], present: [session-id]}}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            x-consumer-username: coop
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-custom-id: client
+            x-credential-identifier: 22222222-2222-4222-8222-222222222222
+            session-audience: testing
+            session-subject: coop
+          present: [session-id]
+          absent: [x-anonymous-consumer]
+  - browser: {cross_check: true}
+    request:
+      method: POST
+      target: /
+      headers: [[content-type, application/x-www-form-urlencoded]]
+      body: sign_out=1
+    expect: &logout
+      response: {status: 200, body: '', headers: {present: [set-cookie]}}
+      upstream: {count: 0}
+  - browser: {}
+    request: {method: GET, target: /}
+    expect: *blocked
+  - browser: {restore: signed, cross_check: true}
+    request: {method: DELETE, target: '/?session_logout=false'}
+    expect: *logout
+  - browser: {restore: signed, cross_check: true}
+    request:
+      method: DELETE
+      target: /
+      headers: [[content-type, application/json]]
+      body: '{"sign_out":false}'
+    expect:
+      response: {status: 200, headers: {absent: [set-cookie]}}
+      upstream: {count: 1, headers: {equals: {x-consumer-username: coop}}}
+  - browser: {cross_check: true}
+    request:
+      method: DELETE
+      target: /
+      headers: [[content-type, application/json]]
+      body: '{"sign_out":0}'
+    expect: *logout

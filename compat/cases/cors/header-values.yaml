@@ -1,0 +1,59 @@
+id: cors-header-values
+description: Preserve empty response header values and escape configured control characters.
+source:
+  path: spec/03-plugins/13-cors/01-access_spec.lua
+  scenario: accepts config options and gives a wildcard when multiple origins include it
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: cors
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: cors
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: cors
+          config:
+            origins: ['other.test', '*']
+            credentials: true
+            methods: []
+            max_age: 0.00001
+            exposed_headers: ["line\r\nbreak", "a\tb"]
+steps:
+  - request:
+      method: OPTIONS
+      target: /request
+      headers:
+        - [Origin, 'https://example.test']
+        - [Access-Control-Request-Method, '']
+        - [Access-Control-Request-Headers, '']
+    expect:
+      response:
+        status: 200
+        body: ''
+        headers:
+          equals:
+            vary: Origin
+            access-control-allow-origin: 'https://example.test'
+            access-control-allow-methods: ''
+            access-control-allow-headers: ''
+            access-control-max-age: '1e-05'
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers: [[Origin, 'https://example.test']]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            vary: [Origin, Origin]
+            access-control-allow-origin: 'https://example.test'
+            access-control-expose-headers: "line%0D%0Abreak,a\tb"
+      upstream:
+        count: 1

@@ -1,0 +1,37 @@
+id: regex-priority
+description: Select the matching regex with the higher regex_priority.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: depends on the regex_priority field
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: low
+      url: http://${ECHO_HOST}:${ECHO_PORT}/low
+      routes:
+        - name: low
+          protocols: [http]
+          paths: ['~/status/(?P<foo>re)']
+          regex_priority: 0
+          strip_path: true
+    - name: high
+      url: http://${ECHO_HOST}:${ECHO_PORT}/high
+      routes:
+        - name: high
+          protocols: [http]
+          paths: [~/status/(re)]
+          regex_priority: 4
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /status/re
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /high

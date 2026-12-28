@@ -1,0 +1,42 @@
+_format_version: '3.0'
+plugins:
+- config:
+    auth:
+      aws_access_key_id: AKIAEXAMPLEFIXTURE
+      aws_secret_access_key: secret-for-local-mock
+    model:
+      name: anthropic.claude-3-haiku-20240307-v1:0
+      options:
+        bedrock:
+          aws_region: us-east-1
+        max_tokens: 32
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/bedrock
+      provider: bedrock
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: bedrock
+- config:
+    auth:
+      param_location: query
+      param_name: key
+      param_value: example
+    llm_format: gemini
+    model:
+      name: gemini-pro
+      options:
+        max_tokens: 64
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/gemini
+      provider: gemini
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: gemini
+services:
+- name: routed
+  routes:
+  - name: bedrock
+    paths:
+    - /bedrock
+  - name: gemini
+    paths:
+    - /gemini
+  url: http://${ECHO_HOST}:${ECHO_PORT}/unused

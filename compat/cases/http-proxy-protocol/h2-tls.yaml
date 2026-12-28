@@ -1,0 +1,35 @@
+id: http-proxy-protocol-h2-tls
+description: Use the trusted PROXY v2 IPv6 source over HTTP/2 with TLS.
+source:
+  path: spec/02-integration/05-proxy/03-upstream_headers_spec.lua
+  scenario: Original peer and effective address with the PROXY protocol
+requires: [http, router]
+grpc: {downstream: h2}
+kong_conf: |
+  proxy_listen = 0.0.0.0:${PROXY_PORT} proxy_protocol ssl http2
+  real_ip_header = proxy_protocol
+  trusted_ips = 0.0.0.0/0
+  port_maps = 8091:${PROXY_PORT}
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: grpc://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/echo]
+          protocols: [grpc, grpcs]
+          plugins:
+            - name: ip-restriction
+              config: {deny: [203.0.113.5]}
+steps:
+  - request:
+      method: POST
+      target: /echo
+      connection_prefix_base64: "DQoNCgANClFVSVQKISEAJCABDbgAAAAAAAAAAAAAAAUgAQ24AAAAAAAAAAAAAAAGegIg+w=="
+      headers: [[X-Forwarded-Port, "7443"], [content-type, application/grpc]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response: {status: 200, trailers: {equals: {grpc-status: "0"}}}
+      upstream:
+        count: 1
+        headers: {equals: {x-forwarded-port: "7443", x-real-ip: "2001:db8::5", x-forwarded-for: "2001:db8::5"}}

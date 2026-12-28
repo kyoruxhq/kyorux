@@ -1,0 +1,27 @@
+id: stream-udp-refused
+description: Close a UDP session after ICMP refusal without replaying its datagram to the next target.
+source:
+  path: spec/02-integration/05-proxy/26-udp_spec.lua
+  scenario: UDP proxying with a refused target instead of a responding upstream
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  upstreams:
+    - name: datagram-pool
+      algorithm: least-connections
+      targets:
+        - {target: '127.0.0.1:1', weight: 300}
+        - {target: '${ECHO_HOST}:${STREAM_BACKEND_1_PORT}', weight: 100}
+  services:
+    - name: datagram-echo
+      url: udp://datagram-pool
+      retries: 1
+      routes:
+        - name: udp-ingress
+          protocols: [udp]
+          destinations: [{port: '${STREAM_PORT}'}]
+stream:
+  listen: udp
+  backends: [udp]
+  exchanges:
+    - {send: datagram to a closed port}

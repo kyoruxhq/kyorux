@@ -1,0 +1,98 @@
+id: oidc-bearer
+description: Verify JWTs through discovery, rotate the JWKS and invalidate a cached token.
+source:
+  path: spec/03-plugins/46-kyorux-oidc/03-access_spec.lua
+  scenario: Bearer authentication, upstream identity and key rotation
+requires: [http, router, kyorux-oidc]
+normalize:
+  response_json: [/request_id]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: alice
+  services:
+    - name: api
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: api
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: kyorux-oidc
+          config:
+            issuer: https://issuer.test
+            discovery_url: ${OIDC_PROVIDER}/.well-known/openid-configuration
+            ssl_verify: false
+            audiences: [api]
+            provider: keycloak
+            required_scopes: [read, write]
+            consumer_claim: [sub]
+            token_types: [at+jwt]
+            upstream_headers:
+              - {header: X-Subject, claim: sub}
+              - {header: X-Roles, claim: groups}
+            run_on_preflight: false
+steps:
+  - request: {method: GET, target: /api}
+    expect:
+      response:
+        status: 401
+        json: {message: Unauthorized}
+        headers:
+          equals: {www-authenticate: 'Bearer realm="kyorux"'}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /api
+      headers: [[Authorization, Bearer]]
+    expect:
+      response:
+        status: 401
+        headers:
+          equals: {www-authenticate: 'Bearer realm="kyorux", error="invalid_request"'}
+      upstream: {count: 0}
+  - request:
+      method: OPTIONS
+      target: /api
+      headers: [[Authorization, Bearer junk], [X-Subject, fake]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers: {absent: [authorization, x-subject]}
+  - request:
+      method: GET
+      target: /api
+      headers:
+        - [Authorization, 'Bearer ${OIDC_JWT_A}']
+        - [X-Subject, fake]
+        - [Cookie, 'other_oidc_a1b2c3d4_g2=hidden; theme=dark']
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            x-subject: alice
+            x-roles: 'blue, red'
+            x-consumer-username: alice
+            x-credential-identifier: alice
+            cookie: theme=dark
+          absent: [authorization]
+  - request:
+      method: GET
+      target: /api
+      headers: [[Authorization, 'Bearer ${OIDC_JWT_B}']]
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}
+  - request:
+      method: GET
+      target: /api
+      headers: [[Authorization, 'Bearer ${OIDC_JWT_A}']]
+    expect:
+      response:
+        status: 401
+        headers:
+          equals: {www-authenticate: 'Bearer realm="kyorux", error="invalid_token"'}
+      upstream: {count: 0}

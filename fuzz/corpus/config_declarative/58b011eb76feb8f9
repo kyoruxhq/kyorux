@@ -1,0 +1,15 @@
+_format_version: '3.0'
+services:
+- name: private-backend
+  routes:
+  - destinations:
+    - port: ${STREAM_PORT}
+    name: private
+    plugins:
+    - config:
+        deny:
+        - 0.0.0.0/0
+      name: ip-restriction
+    protocols:
+    - tcp
+  url: tcp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}

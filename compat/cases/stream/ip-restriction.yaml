@@ -1,0 +1,23 @@
+id: stream-ip-restriction
+description: Run stream preread plugins and close a denied TCP session before connecting to the backend.
+source:
+  path: spec/02-integration/05-proxy/28-stream_plugins_triggering_spec.lua
+  scenario: tcp (short-circuited)
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: private-backend
+      url: 'tcp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}'
+      routes:
+        - name: private
+          protocols: [tcp]
+          destinations: [{port: '${STREAM_PORT}'}]
+          plugins:
+            - name: ip-restriction
+              config: {deny: [0.0.0.0/0]}
+stream:
+  listen: tcp
+  backends: [tcp]
+  exchanges:
+    - {send: blocked by preread}

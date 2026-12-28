@@ -1,0 +1,12 @@
+_format_version: '3.0'
+services:
+- name: keep
+  routes:
+  - name: keep
+    path_handling: v0
+    paths:
+    - /route
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}/

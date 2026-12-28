@@ -1,0 +1,114 @@
+id: admin-auth-tokens
+description: Enforce Admin roles before dispatch and protect credentials and export.
+source:
+  path: spec/02-integration/04-admin_api/30-kyorux_admin_auth_spec.lua
+  scenario: Authenticate both headers and redact read-only responses.
+requires: [http, router]
+admin: true
+admin_env:
+  KONG_KYORUX_ADMIN_AUTH: 'on'
+  KONG_KYORUX_ADMIN_EXPOSURE: error
+  KONG_KYORUX_ADMIN_AUTH_TOKENS: viewer:ro:3c5ccbfb28e0ca88d3fda43e60d2c9bba06719f75f968930a9bf9a609f33f269,editor:rw:0e99feecd717126bbd2e29ad04b39a61cd876e659dada0e5ef929021131700e9
+  KONG_KYORUX_ADMIN_AUDIT_LOG: 'off'
+config:
+  _format_version: '3.0'
+  consumers:
+  - username: alice
+    keyauth_credentials:
+    - key: example-key
+steps:
+- request: {method: GET, target: '/?kong-admin-token=editor-test'}
+  expect: &unauthorized
+    response:
+      status: 401
+      headers:
+        equals:
+          www-authenticate: 'Bearer realm="kong-admin"'
+          content-type: application/json; charset=utf-8
+        absent: [access-control-allow-origin]
+      body: '{"message":"Unauthorized"}'
+    upstream: {count: 0}
+- request:
+    method: GET
+    target: /consumers/alice/key-auth
+    headers: [[Kong-Admin-Token, wrong]]
+  expect: *unauthorized
+- request:
+    method: GET
+    target: /status
+    headers: [[Kong-Admin-Token, editor-test], [Authorization, Bearer editor-test]]
+  expect: *unauthorized
+- request:
+    method: GET
+    target: /
+    headers: [[Kong-Admin-Token, editor-test], [kong-admin-token, editor-test]]
+  expect: *unauthorized
+- request:
+    method: GET
+    target: /
+    headers: [[Kong-Admin-Token, editor-test], [Kong_Admin_Token, editor-test]]
+  expect: *unauthorized
+- request:
+    method: POST
+    target: /schemas/services/validate
+    headers: [[Kong-Admin-Token, viewer-test], [Content-Type, application/json]]
+    body: 'invalid'
+  expect: &forbidden
+    response:
+      status: 403
+      headers:
+        absent: [www-authenticate]
+      body: '{"message":"Forbidden"}'
+    upstream: {count: 0}
+- request:
+    method: GET
+    target: /config/
+    headers: [[Authorization, Bearer viewer-test]]
+  expect: *forbidden
+- request:
+    method: GET
+    target: /consumers/alice/key-auth
+    headers: [[Authorization, bEaReR viewer-test]]
+  expect:
+    response:
+      status: 200
+      json:
+        data: [{key: '<redacted>', tags: null}]
+    upstream: {count: 0}
+- request:
+    method: GET
+    target: /key-auths/example-key
+    headers: [[Kong-Admin-Token, editor-test], [Authorization, Basic ignored]]
+  expect:
+    response:
+      status: 200
+      json: {key: example-key}
+    upstream: {count: 0}
+- request:
+    method: POST
+    target: /schemas/services/validate
+    headers: [[Kong-Admin-Token, editor-test], [Content-Type, application/json]]
+    body: '{"host":"example.test"}'
+  expect:
+    response:
+      status: 200
+      json: {message: schema validation successful}
+    upstream: {count: 0}
+- request:
+    method: GET
+    target: /
+    headers: [[Kong-Admin-Token, viewer-test]]
+  expect:
+    response:
+      status: 200
+      json:
+        configuration:
+          kyorux_admin_auth: true
+          kyorux_admin_auth_tokens: '******'
+          kyorux_admin_exposure: error
+          kyorux_admin_audit_log: 'off'
+          kyorux_admin_audit_reads: false
+          kyorux_credential_encryption: false
+          kyorux_credential_encryption_mode: encrypt
+          kyorux_credential_encryption_legacy_lookup: true
+    upstream: {count: 0}

@@ -1,0 +1,29 @@
+id: service-path
+description: Join the service path with the stripped path using path handling v0.
+source:
+  path: spec/fixtures/router_path_handling_tests.lua
+  scenario: service /srv, route /rou, strip_path true, v0, request /roureq
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: join
+      url: http://${ECHO_HOST}:${ECHO_PORT}/srv
+      routes:
+        - name: join
+          protocols: [http]
+          paths: [/rou]
+          strip_path: true
+          path_handling: v0
+steps:
+  - request:
+      method: GET
+      target: /roureq
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /srv/req

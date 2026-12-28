@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: preserve
+  routes:
+  - hosts:
+    - preserved.com
+    name: preserve
+    preserve_host: true
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}

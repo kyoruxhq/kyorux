@@ -1,0 +1,39 @@
+id: normalize-encoded-reserved
+description: Uppercase the percent escape for a reserved slash without turning it into a path separator.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: allows url encoded paths if they are reserved characters
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: normalize
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: normalize
+          protocols: [http]
+          paths: [/endel%2Fst]
+          strip_path: false
+steps:
+  - request:
+      method: GET
+      target: /endel%2fst
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /endel%2Fst
+        headers:
+          equals:
+            x-forwarded-path: /endel%2fst
+  - request:
+      method: GET
+      target: /endel/st
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

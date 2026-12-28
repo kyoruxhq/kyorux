@@ -1,0 +1,46 @@
+id: key-auth-query-enabled
+description: Accept and forward the query credential when query lookup is enabled and hiding is disabled.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: key in querystring / authenticates valid credentials; config.hide_credentials / does not remove apikey
+    and preserves order of query parameters
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            key_in_query: true
+            hide_credentials: false
+  consumers:
+    - username: bob
+      id: 11111111-1111-4111-8111-111111111111
+      keyauth_credentials:
+        - key: kong
+          id: 22222222-2222-4222-8222-222222222222
+steps:
+  - request:
+      method: GET
+      target: /request?c=value1&b=value2&apikey=kong&a=value3
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /request?c=value1&b=value2&apikey=kong&a=value3
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-username: bob
+            x-credential-identifier: 22222222-2222-4222-8222-222222222222
+          absent: [x-anonymous-consumer, apikey]

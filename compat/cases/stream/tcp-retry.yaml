@@ -1,0 +1,27 @@
+id: stream-tcp-retry
+description: Retry the next least-connections target after the first connection is refused.
+source:
+  path: spec/02-integration/05-proxy/10-balancer/06-stream_spec.lua
+  scenario: balances by least-connections with retries
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  upstreams:
+    - name: stream-retry
+      algorithm: least-connections
+      targets:
+        - {target: '127.0.0.1:1', weight: 300}
+        - {target: '${ECHO_HOST}:${STREAM_BACKEND_1_PORT}', weight: 100}
+  services:
+    - name: retry
+      url: tcp://stream-retry
+      retries: 1
+      routes:
+        - name: retry-ingress
+          protocols: [tcp]
+          destinations: [{port: '${STREAM_PORT}'}]
+stream:
+  listen: tcp
+  backends: [tcp]
+  exchanges:
+    - {send: sent on the next attempt, backend: 1}

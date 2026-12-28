@@ -1,0 +1,37 @@
+id: key-auth-missing
+description: Reject a missing API key with a Key challenge.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: returns Unauthorized on missing credentials
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            key_names: [apikey]
+            hide_credentials: false
+  consumers:
+    - username: bob
+      keyauth_credentials:
+        - key: kong
+steps:
+  - request:
+      method: GET
+      target: /status/200
+    expect:
+      response:
+        status: 401
+        json: {message: No API key found in request}
+        headers:
+          equals:
+            www-authenticate: Key
+      upstream: {count: 0}

@@ -1,0 +1,35 @@
+id: kic-admin-stream-listeners
+description: Advertise the TCP, UDP, and TLS stream listeners that KIC uses for Gateway API discovery.
+source:
+  path: spec/01-unit/03-conf_loader_spec.lua
+  scenario: Stream listener parsing and normalized listener metadata as exposed by the Admin API
+requires: [http, router]
+admin: true
+kong_conf: |
+  stream_listen = 127.0.0.66:29010, 127.0.0.66:29011 udp reuseport, [::1]:29012 ssl bind backlog=32, *:29013, localhost:29014 udp
+config:
+  _format_version: '3.0'
+  services:
+    - {name: seed, host: localhost}
+steps:
+  - request: {method: GET, target: /}
+    expect:
+      response:
+        status: 200
+        json:
+          configuration:
+            stream_listen: ['127.0.0.66:29010', '127.0.0.66:29011 udp reuseport', '[::1]:29012 ssl bind backlog=32', '*:29013', 'localhost:29014 udp']
+            stream_proxy_ssl_enabled: true
+            stream_listeners:
+              - {ip: 127.0.0.66, port: 29010, listener: '127.0.0.66:29010', ssl: false, udp: false}
+              - {ip: 127.0.0.66, port: 29011, listener: '127.0.0.66:29011 udp reuseport', ssl: false, udp: true, reuseport: true}
+              - ip: '[0000:0000:0000:0000:0000:0000:0000:0001]'
+                port: 29012
+                listener: '[0000:0000:0000:0000:0000:0000:0000:0001]:29012 ssl bind backlog=32'
+                ssl: true
+                udp: false
+                bind: true
+                backlog=32: true
+              - {ip: '*', port: '29013', listener: '*:29013', ssl: false, udp: false}
+              - {ip: localhost, port: '29014', listener: 'localhost:29014 udp', ssl: false, udp: true}
+      upstream: {count: 0}

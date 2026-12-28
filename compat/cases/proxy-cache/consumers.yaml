@@ -1,0 +1,61 @@
+id: proxy-cache-consumers
+description: Key authentication runs first and proxy-cache keeps separate entries for each consumer.
+source:
+  path: spec/03-plugins/31-proxy-cache/02-access_spec.lua
+  scenario: Maintains a separate cache per consumer and ignores unauthenticated requests.
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  consumers:
+    - username: first
+      id: 11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+      keyauth_credentials: [{key: first-fixture, id: 11111111-cccc-4ccc-8ccc-cccccccccccc}]
+    - username: second
+      id: 22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+      keyauth_credentials: [{key: second-fixture, id: 22222222-cccc-4ccc-8ccc-cccccccccccc}]
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          id: 11111111-2222-4333-8444-555555555555
+          paths: [/]
+          plugins:
+            - name: key-auth
+            - name: proxy-cache
+              config: {strategy: memory}
+steps:
+  - request: {method: GET, target: /profile}
+    expect:
+      response:
+        status: 401
+        headers: {absent: [X-Cache-Status, X-Cache-Key, Age]}
+      upstream: {count: 0}
+  - request: {method: GET, target: /profile, headers: [[apikey, first-fixture]]}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Miss
+            X-Cache-Key: b4fb6457fe24aa8271399ca883954451de69e29f2071220a5360033aabd7dc9a
+      upstream: {count: 1}
+  - request: {method: GET, target: /profile, headers: [[apikey, second-fixture]]}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Miss
+            X-Cache-Key: 1e1ff7e4caaae45bf2530f8056e3ae836bce1e0c810f949d291181720e38238a
+      upstream: {count: 1}
+  - request: {method: GET, target: /profile, headers: [[apikey, first-fixture]]}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Hit
+            X-Cache-Key: b4fb6457fe24aa8271399ca883954451de69e29f2071220a5360033aabd7dc9a
+          present: [Age]
+      upstream: {count: 0}

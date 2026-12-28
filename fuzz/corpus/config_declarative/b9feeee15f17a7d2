@@ -1,0 +1,18 @@
+_format_version: '3.0'
+services:
+- name: limited
+  plugins:
+  - config:
+      day: 1
+      hide_client_headers: true
+      limit_by: ip
+      policy: local
+    name: rate-limiting
+  routes:
+  - name: limited
+    paths:
+    - /test
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}

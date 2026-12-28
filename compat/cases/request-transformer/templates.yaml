@@ -1,0 +1,71 @@
+id: request-transformer-templates
+description: Rewrite the upstream method and path, and render captures, query parameters and headers from the original request snapshot.
+source:
+  path: spec/03-plugins/36-request-transformer/02-access_spec.lua
+  scenario: HTTP method and request rewrite using template
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}/service
+      routes:
+        - name: user
+          paths: ['~/users/(?P<user>[^/]+)(?:/(?P<scope>[^/]+))?$']
+          methods: [GET]
+          protocols: [http]
+          plugins:
+            - name: request-transformer
+              config:
+                http_method: POST
+                replace:
+                  uri: '/v2/$(uri_captures[1])/$(uri_captures.scope)'
+                  headers: ['x-source:new']
+                remove:
+                  querystring: [q, dup]
+                  headers: [x-remove]
+                add:
+                  headers:
+                    - 'X-Old:$(headers.x_source)'
+                    - 'X-Query:$(query_params.q)'
+                    - 'X-Optional:$(query_params.optional or "fallback")'
+                  querystring:
+                    - 'name:$(uri_captures["user"])'
+                    - 'source:$(headers["X-Remove"])'
+                    - 'chosen:$(query_params.dup[2])'
+                    - "literal:$('$(uri_captures.user)')"
+                    - 'capture:$(uri_captures[0])'
+steps:
+  - request:
+      method: GET
+      target: /users/Jane%20Doe/profile?q=hello+world&dup=first&dup=second&keep=1
+      headers: [[x-source, original], [x-remove, removed]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        method: POST
+        target: /v2/Jane%20Doe/profile?capture=%2Fusers%2FJane%20Doe%2Fprofile&chosen=second&keep=1&literal=%24(uri_captures.user)&name=Jane%20Doe&source=removed
+        headers:
+          absent: [x-remove]
+          equals:
+            X-Old: original
+            x-source: new
+            X-Query: hello world
+            X-Optional: fallback
+  - request:
+      method: GET
+      target: /users/Jane?dup=first&dup=second&optional=present
+      headers: [[x-remove, removed]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        method: POST
+        target: /v2/Jane/?capture=%2Fusers%2FJane&chosen=second&literal=%24(uri_captures.user)&name=Jane&optional=present&source=removed
+        headers:
+          absent: [x-remove, x-source]
+          equals:
+            X-Old: ''
+            X-Query: ''
+            X-Optional: present

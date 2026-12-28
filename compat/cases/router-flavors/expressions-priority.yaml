@@ -1,0 +1,61 @@
+id: expressions-priority
+description: Select an explicit expression by priority, including path segments and mixed-case headers.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: expression routes outrank translated routes, segment ranges, and case-sensitive headers
+requires: [http, router]
+router_flavor: expressions
+config:
+  _format_version: '3.0'
+  services:
+    - name: fallback
+      url: http://${ECHO_HOST}:${ECHO_PORT}/fallback
+      routes:
+        - name: by-fields
+          methods: [GET]
+          paths: [/foo]
+    - name: lower
+      url: http://${ECHO_HOST}:${ECHO_PORT}/low
+      routes:
+        - name: lower-expression
+          expression: 'http.method == "GET" && http.path ^= "/foo"'
+          priority: 70368744177661
+    - name: higher
+      url: http://${ECHO_HOST}:${ECHO_PORT}/high
+      routes:
+        - name: higher-expression
+          protocols: [http]
+          expression: 'http.host == "router.test" && net.dst.port == 12345 && net.protocol == "http" && http.path.segments.1_2 == "bar/baz" && http.path.segments.len == 3 && any(http.headers.x_mode) ~ r#"^(?P<mode>Quote[0-9])$"# && http.path ~ r#"^/foo/(?P<section>bar)"#'
+          priority: 70368744177662
+          preserve_host: true
+          plugins:
+            - name: request-transformer
+              config:
+                add:
+                  headers: ['X-Section:$(uri_captures.section)', 'X-Selected:$(uri_captures.mode)']
+steps:
+  - request:
+      method: GET
+      target: /foo/bar/baz
+      headers: [[Host, 'router.test:12345'], [X-Mode, Quote2], [X-Mode, Quote1]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        target: /high/baz
+        headers:
+          equals: {Host: 'router.test:12345', X-Section: bar, X-Selected: Quote2}
+  - request:
+      method: GET
+      target: /foo/bar/baz
+      headers: [[Host, 'router.test:12345'], [X-Mode, quote], [X-Mode, quote]]
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /low/bar/baz}
+  - request:
+      method: GET
+      target: /foo/bar/baz/four
+      headers: [[Host, 'router.test:12345'], [X-Mode, Quote1]]
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /low/bar/baz/four}

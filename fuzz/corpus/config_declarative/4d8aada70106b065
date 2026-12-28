@@ -1,0 +1,14 @@
+_format_version: '3.0'
+services:
+- name: plain
+  routes:
+  - paths:
+    - /plain
+  url: http://${ECHO_HOST}:${ECHO_PORT}
+- connect_timeout: 2000
+  name: tls
+  read_timeout: 2000
+  routes:
+  - paths:
+    - /tls
+  url: https://${ECHO_HOST}:${ECHO_PORT}

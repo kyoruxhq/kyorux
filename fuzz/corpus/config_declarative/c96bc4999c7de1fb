@@ -1,0 +1,12 @@
+_format_version: '3.0'
+services:
+- name: join
+  routes:
+  - name: join
+    path_handling: v0
+    paths:
+    - /rou
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/srv

@@ -1,0 +1,5 @@
+ALTER TABLE IF EXISTS ONLY "oauth2_credentials" ALTER "ws_id" SET DEFAULT NULL;
+
+ALTER TABLE IF EXISTS ONLY "oauth2_authorization_codes" ALTER "ws_id" SET DEFAULT NULL;
+
+ALTER TABLE IF EXISTS ONLY "oauth2_tokens" ALTER "ws_id" SET DEFAULT NULL;

@@ -1,0 +1,33 @@
+_format_version: '3.0'
+services:
+- name: echo
+  plugins:
+  - config:
+      add:
+        headers:
+        - X-Changed:yes
+        json:
+        - body:123
+        json_types:
+        - number
+      append:
+        json:
+        - verb:true
+        json_types:
+        - boolean
+      remove:
+        json:
+        - body
+      rename:
+        json:
+        - method:verb
+      replace:
+        json:
+        - ok:false
+        json_types:
+        - boolean
+    name: response-transformer
+  routes:
+  - paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

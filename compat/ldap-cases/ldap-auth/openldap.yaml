@@ -1,0 +1,86 @@
+id: ldap-openldap
+description: Bind to OpenLDAP over TCP, StartTLS and LDAPS with the generated directory fixture.
+source:
+  path: spec/03-plugins/20-ldap-auth/01-access_spec.lua
+  scenario: Connection strategies, proxy fallback, case insensitive header type and credential hiding
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: directory
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: plain
+          paths: [/plain]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: LDAP_HOST, ldap_port: 389, base_dn: "dc=example,dc=org", attribute: cn}
+        - name: start
+          paths: [/start]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: LDAP_HOST, ldap_port: 389, base_dn: "dc=example,dc=org", attribute: cn, start_tls: true, cache_ttl: 30, hide_credentials: false, header_type: Basic}
+        - name: tls
+          paths: [/tls]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: LDAP_HOST, ldap_port: 636, base_dn: "dc=example,dc=org", attribute: cn, ldaps: true}
+        - name: verify
+          paths: [/verify]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: LDAP_HOST, ldap_port: 636, base_dn: "dc=example,dc=org", attribute: cn, ldaps: true, verify_ldap_host: true, cache_ttl: 5}
+        - name: either
+          paths: [/either]
+          plugins:
+            - name: key-auth
+              config: {anonymous: guest}
+            - name: ldap-auth
+              config: {ldap_host: LDAP_HOST, base_dn: "dc=example,dc=org", attribute: cn, anonymous: guest}
+  consumers:
+    - username: guest
+    - username: coop
+      keyauth_credentials: [{key: fixture}]
+steps:
+  - request: {method: GET, target: /plain, headers: [[Authorization, LDAP YWRtaW46YmFk]]}
+    expect: &unauthorized
+      response: {status: 401, json: {message: Unauthorized}, headers: {equals: {www-authenticate: LDAP}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /plain, headers: [[Proxy-Authorization, LDAP YWRtaW46YmFk], [Authorization, lDaP YWRtaW46Zml4dHVyZQ==]]}
+    expect: &success
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-credential-identifier: admin}
+          absent: [authorization, proxy-authorization, x-consumer-id, x-consumer-username, x-consumer-custom-id, x-anonymous-consumer]
+  - request: {method: POST, target: /start, headers: [[Authorization, Basic YWRtaW46Zml4dHVyZQ==]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-credential-identifier: admin, authorization: Basic YWRtaW46Zml4dHVyZQ==}
+  # Verify on a fresh connection before Lua pools an unverified LDAPS socket.
+  - request: {method: GET, target: /verify, headers: [[Authorization, LDAP YWRtaW46Zml4dHVyZQ==]]}
+    expect: *unauthorized
+  - request: {method: GET, target: /tls, headers: [[Proxy-Authorization, LDAP YWRtaW46Zml4dHVyZQ==]]}
+    expect: *success
+  - request: {method: GET, target: /either, headers: [[Authorization, LDAP YWRtaW46YmFk]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: guest, x-anonymous-consumer: 'true', authorization: LDAP YWRtaW46YmFk}
+          absent: [x-credential-identifier]
+  - request: {method: GET, target: /either, headers: [[Authorization, LDAP YWRtaW46Zml4dHVyZQ==]]}
+    expect: *success
+  - request: {method: GET, target: /either, headers: [[apikey, fixture], [Authorization, LDAP YWRtaW46Zml4dHVyZQ==]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: coop, authorization: LDAP YWRtaW46Zml4dHVyZQ==}
+          absent: [apikey, x-anonymous-consumer]

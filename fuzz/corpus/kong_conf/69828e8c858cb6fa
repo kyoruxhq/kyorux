@@ -1,0 +1,2 @@
+vaults = env
+vault_env_prefix = P

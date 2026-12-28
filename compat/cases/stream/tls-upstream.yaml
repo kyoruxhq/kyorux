@@ -1,0 +1,26 @@
+id: stream-tls-upstream
+description: Terminate TLS and send upstream TLS with the preserved downstream SNI through an Upstream target.
+source:
+  path: spec/02-integration/05-proxy/31-stream_tls_spec.lua
+  scenario: tls set preserve_host
+requires: [http, router]
+router_flavor: traditional
+config:
+  _format_version: '3.0'
+  upstreams:
+    - name: tls_backend
+      targets:
+        - target: '${ECHO_HOST}:${STREAM_BACKEND_1_PORT}'
+  services:
+    - name: tls-echo
+      url: tls://tls_backend
+      routes:
+        - name: terminate
+          protocols: [tls]
+          destinations: [{port: '${STREAM_PORT}'}]
+          preserve_host: true
+stream:
+  listen: tls
+  backends: [tls]
+  exchanges:
+    - {send: hello over two TLS sessions, sni: ssl-hello.test, backend: 1, upstream_sni: ssl-hello.test}

@@ -1,0 +1,69 @@
+id: admin-auth-gui
+description: Restrict Admin preflights and denial headers to the configured GUI.
+source:
+  path: spec/02-integration/04-admin_api/30-kyorux_admin_auth_spec.lua
+  scenario: Allow the configured admin GUI origin and the bootstrap token.
+requires: [http, router]
+admin: true
+admin_env:
+  KONG_KYORUX_ADMIN_AUTH: 'on'
+  KONG_KYORUX_ADMIN_AUTH_TOKEN: fixture-only-bootstrap-token-123456
+  KONG_KYORUX_ADMIN_AUDIT_LOG: 'off'
+  KONG_KYORUX_ADMIN_AUDIT_READS: 'on'
+  KONG_ADMIN_GUI_URL: https://gui.example.test
+config:
+  _format_version: '3.0'
+steps:
+- request:
+    method: OPTIONS
+    target: /services
+    headers: [[Origin, https://gui.example.test], [Access-Control-Request-Method, POST], [Access-Control-Request-Headers, X-Untrusted]]
+  expect:
+    response:
+      status: 204
+      headers:
+        equals:
+          access-control-allow-origin: https://gui.example.test
+          access-control-allow-credentials: 'true'
+          access-control-allow-headers: Kong-Admin-Token, Authorization, Content-Type
+          access-control-allow-methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS
+          vary: Origin
+    upstream: {count: 0}
+- request:
+    method: OPTIONS
+    target: /services
+    headers: [[Origin, https://untrusted.example.test], [Access-Control-Request-Method, POST]]
+  expect:
+    response:
+      status: 401
+      headers:
+        absent: [access-control-allow-origin, access-control-allow-credentials]
+    upstream: {count: 0}
+- request:
+    method: GET
+    target: /
+    headers: [[Origin, https://gui.example.test]]
+  expect:
+    response:
+      status: 401
+      headers:
+        equals:
+          access-control-allow-origin: https://gui.example.test
+          www-authenticate: 'Bearer realm="kong-admin"'
+    upstream: {count: 0}
+- request:
+    method: GET
+    target: /
+    headers: [[Origin, https://gui.example.test], [Authorization, Bearer fixture-only-bootstrap-token-123456]]
+  expect:
+    response:
+      status: 200
+      headers:
+        equals:
+          access-control-allow-origin: https://gui.example.test
+      json:
+        configuration:
+          kyorux_admin_auth_tokens: '******'
+          kyorux_admin_audit_reads: true
+          admin_gui_origin: [https://gui.example.test]
+    upstream: {count: 0}

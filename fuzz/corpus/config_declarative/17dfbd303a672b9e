@@ -1,0 +1,14 @@
+_format_version: '3.0'
+plugins:
+- config:
+    appname: ${ECHO_HOST_APP}
+    functionname: verify
+    hostdomain: ${ECHO_HOST_DOMAIN}:${ECHO_PORT}
+    https: true
+    https_verify: true
+  name: azure-functions
+  route: verify
+routes:
+- name: verify
+  paths:
+  - /verify

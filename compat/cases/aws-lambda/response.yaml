@@ -1,0 +1,93 @@
+id: aws-lambda-response
+description: Map function errors and proxy envelopes, preserving repeated headers and configured empty arrays.
+source:
+  path: spec/03-plugins/27-aws-lambda/99-access_spec.lua
+  scenario: Unhandled error status, legacy arrays, base64 and multivalue proxy headers
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  routes:
+    - name: legacy-arrays
+      paths: [/legacy]
+    - name: correct-arrays
+      paths: [/correct]
+    - name: envelope
+      paths: [/proxy]
+    - name: invalid-envelope
+      paths: [/invalid]
+  plugins:
+    - name: aws-lambda
+      route: legacy-arrays
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: compat-error
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+        unhandled_status: 418
+    - name: aws-lambda
+      route: correct-arrays
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: compat-error
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+        empty_arrays_mode: correct
+    - name: aws-lambda
+      route: envelope
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: compat-proxy
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+        is_proxy_integration: true
+    - name: aws-lambda
+      route: invalid-envelope
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: compat-invalid
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+        is_proxy_integration: true
+steps:
+  - request: {method: GET, target: /legacy}
+    expect:
+      response:
+        status: 418
+        json: {detail: [{}, [{}]], message: test failure}
+        headers:
+          equals: {x-amz-function-error: Unhandled}
+      upstream: {count: 1}
+  - request: {method: GET, target: /correct}
+    expect:
+      response:
+        status: 200
+        json: {detail: [[], [[]]], message: test failure}
+      upstream: {count: 1}
+  - request: {method: GET, target: /proxy}
+    expect:
+      response:
+        status: 201
+        body: "hello\n"
+        headers:
+          equals: {x-function: wrapped, content-type: 'text/plain; charset=UTF-8', set-cookie: ['one=1', 'two=2'], content-length: '6'}
+      upstream: {count: 1}
+  - request: {method: GET, target: /invalid}
+    expect:
+      response:
+        status: 502
+        json:
+          message: Bad Gateway
+          error: 'could not JSON decode Lambda function response: statusCode validation failed'
+      upstream: {count: 1}

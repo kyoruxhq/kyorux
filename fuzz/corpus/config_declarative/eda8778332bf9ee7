@@ -1,0 +1,9 @@
+_format_version: '3.0'
+routes:
+- name: logging
+  paths:
+  - /logged
+  plugins:
+  - config:
+      status_code: 204
+    name: request-termination

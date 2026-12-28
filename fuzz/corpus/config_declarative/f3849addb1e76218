@@ -1,0 +1,6 @@
+_format_version: '3.0'
+plugins:
+- config:
+    account_email: example@example.test
+    storage: kong
+  name: acme

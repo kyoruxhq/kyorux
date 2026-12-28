@@ -1,0 +1,37 @@
+_format_version: '3.0'
+consumers:
+- username: guest
+services:
+- name: web
+  plugins:
+  - config:
+      anonymous: guest
+      auth_methods:
+      - session
+      - authorization_code
+      client_auth_method: none
+      client_id: gw
+      discovery_url: ${OIDC_PROVIDER}/cognito
+      forward_access_token: Authorization
+      issuer: https://issuer.test
+      logout_allowed_origins:
+      - https://spa.test
+      logout_path: /logout
+      post_logout_redirect_uri: https://app.test/out
+      provider: cognito
+      redirect_uri: https://app.test/callback
+      refresh_tokens: false
+      revoke_tokens_on_logout: true
+      scopes:
+      - openid
+      - read
+      session_cookie_secure: false
+      session_secret: test only session secret 0123456789
+      ssl_verify: false
+    name: kyorux-oidc
+  routes:
+  - name: app
+    paths:
+    - /
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

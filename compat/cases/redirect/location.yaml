@@ -1,0 +1,62 @@
+id: redirect-location
+description: Redirect with the configured URL or replace its path and query with incoming components.
+source:
+  path: spec/03-plugins/45-redirect/02-access_spec.lua
+  scenario: default and custom statuses, configured and incoming path and query
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      host: "${ECHO_HOST}"
+      port: "${ECHO_PORT}"
+      routes:
+        - name: fixed
+          paths: [/fixed]
+          plugins:
+            - name: redirect
+              config: { location: "https://example.com/old?old=value" }
+        - name: incoming
+          paths: [/incoming]
+          plugins:
+            - name: redirect
+              config:
+                status_code: 302
+                location: "https://EXAMPLE.COM:443/old?old=value#fragment"
+                keep_incoming_path: true
+        - name: chained
+          paths: [/chained]
+          plugins:
+            - name: request-transformer
+              config:
+                replace: { querystring: ["keep:rewritten"] }
+            - name: redirect
+              config: { location: "https://example.com", keep_incoming_path: true }
+steps:
+  - request: { method: GET, target: "/fixed?ignored=yes" }
+    expect:
+      response:
+        status: 301
+        body: redirecting
+        headers: { equals: { location: "https://example.com/old?old=value" } }
+      upstream: { count: 0 }
+  - request: { method: GET, target: "/incoming/dir/../%70ath?keep=%2f&keep=two" }
+    expect:
+      response:
+        status: 302
+        body: redirecting
+        headers: { equals: { location: "https://example.com/incoming/path?keep=%2f&keep=two#fragment" } }
+      upstream: { count: 0 }
+  - request: { method: GET, target: /incoming }
+    expect:
+      response:
+        status: 302
+        headers: { equals: { location: "https://example.com/incoming#fragment" } }
+      upstream: { count: 0 }
+  - request: { method: GET, target: "/chained?keep=original" }
+    expect:
+      response:
+        status: 301
+        body: redirecting
+        headers: { equals: { location: "https://example.com/chained?keep=rewritten" } }
+      upstream: { count: 0 }

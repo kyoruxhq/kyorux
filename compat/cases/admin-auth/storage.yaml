@@ -1,0 +1,57 @@
+id: admin-auth-storage
+description: Mask transformer values and deny raw storage to viewers.
+source:
+  path: spec/01-unit/32-kyorux/05-redact_spec.lua
+  scenario: Mask transformer values and deny raw storage to viewers.
+requires: [http, router]
+admin: true
+admin_env:
+  KONG_KYORUX_ADMIN_AUTH: 'on'
+  KONG_KYORUX_ADMIN_EXPOSURE: error
+  KONG_KYORUX_ADMIN_AUTH_TOKENS: viewer:ro:3c5ccbfb28e0ca88d3fda43e60d2c9bba06719f75f968930a9bf9a609f33f269,editor:rw:0e99feecd717126bbd2e29ad04b39a61cd876e659dada0e5ef929021131700e9
+  KONG_KYORUX_ADMIN_AUDIT_LOG: 'off'
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: request-transformer
+      config:
+        add:
+          querystring: ['password:demo']
+          body: ['secret:demo']
+          headers: ['X-Example:demo-value']
+        replace: {uri: /demo}
+        rename:
+          querystring: ['password:demo']
+          body: ['secret:demo']
+          headers: ['X-Old:X-New']
+steps:
+  - request: {method: GET, target: /plugins, headers: [[Kong-Admin-Token, viewer-test]]}
+    expect:
+      response:
+        status: 200
+        json:
+          data:
+            - config:
+                add: {querystring: ['password:<redacted>'], body: ['secret:<redacted>']}
+                replace: {uri: '<redacted>'}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/cache/test', headers: [[Kong-Admin-Token, viewer-test]]}
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/sessions', headers: [[Kong-Admin-Token, viewer-test]]}
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/sessions/example', headers: [[Kong-Admin-Token, viewer-test]]}
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/acme_storage', headers: [[Kong-Admin-Token, viewer-test]]}
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/acme_storage/example', headers: [[Kong-Admin-Token, viewer-test]]}
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}

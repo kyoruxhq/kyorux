@@ -1,0 +1,37 @@
+_format_version: '3.0'
+consumers:
+- acls:
+  - group: staff
+    id: 00000000-0000-4000-8000-000000000012
+  basicauth_credentials:
+  - id: 00000000-0000-4000-8000-000000000008
+    password: test-password
+    username: alice-login
+  custom_id: external
+  hmacauth_credentials:
+  - id: 00000000-0000-4000-8000-000000000009
+    secret: test-secret
+    username: alice-login
+  id: 00000000-0000-4000-8000-000000000006
+  jwt_secrets:
+  - id: 00000000-0000-4000-8000-000000000010
+    key: test-issuer
+    secret: test-signing-key
+  keyauth_credentials:
+  - id: 00000000-0000-4000-8000-000000000007
+    key: test-key
+  oauth2_credentials:
+  - client_id: test-client
+    client_secret: test-client-secret
+    id: 00000000-0000-4000-8000-000000000011
+    name: test-app
+    redirect_uris:
+    - https://example.test/return
+  username: alice
+vaults:
+- config:
+    prefix: APP_
+  description: Application environment
+  id: 00000000-0000-4000-8000-000000000013
+  name: env
+  prefix: app-env

@@ -1,0 +1,35 @@
+_format_version: '3.0'
+services:
+- host: ${ECHO_HOST}
+  name: echo
+  port: ${ECHO_PORT}
+  routes:
+  - name: open
+    paths:
+    - /open
+    plugins:
+    - config:
+        limits:
+          video:
+            day: 1
+        policy: redis
+        redis:
+          host: 127.0.0.1
+          port: 1
+          timeout: 100
+      name: response-ratelimiting
+  - name: strict
+    paths:
+    - /strict
+    plugins:
+    - config:
+        fault_tolerant: false
+        limits:
+          video:
+            day: 1
+        policy: redis
+        redis:
+          host: 127.0.0.1
+          port: 1
+          timeout: 100
+      name: response-ratelimiting

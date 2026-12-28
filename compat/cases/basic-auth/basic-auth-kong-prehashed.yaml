@@ -1,0 +1,59 @@
+id: basic-auth-kong-prehashed
+description: Authenticate with a prehashed DB-less credential and forward the header with Kong defaults.
+source:
+  path: spec/03-plugins/10-basic-auth/05-declarative_spec.lua
+  scenario: Accepts valid credentials (introduced with a hashed password)
+requires: [http, router]
+profile: kong
+config:
+  _format_version: '3.0'
+  _transform: false
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+      plugins: [{name: basic-auth}]
+  consumers:
+    - username: bob
+  basicauth_credentials:
+    - consumer: {id: def4f7d3-9863-5ad2-8fa9-c949bf26f55e}
+      username: bond
+      password: 842faf78f227656e9448a6e8db7c3f67f320f174
+steps:
+  - request: {method: GET, target: /request}
+    expect:
+      response:
+        status: 401
+        json: {message: Unauthorized}
+        headers:
+          equals: {www-authenticate: 'Basic realm="service"'}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /request
+      headers: [[Authorization, Basic Ym9uZDpNSTY]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            authorization: Basic Ym9uZDpNSTY
+            x-consumer-username: bob
+            x-credential-identifier: bond
+          absent: [x-consumer-custom-id, x-anonymous-consumer]
+  - request:
+      method: GET
+      target: /request
+      headers: [[Proxy-Authorization, Basic Ym9uZDpNSTY=]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            proxy-authorization: Basic Ym9uZDpNSTY=
+            x-credential-identifier: bond

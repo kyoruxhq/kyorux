@@ -1,0 +1,35 @@
+id: request-termination-consumer
+description: Key Auth identifies the consumer before the termination plugin runs.
+source:
+  path: spec/03-plugins/14-request-termination/03-integration_spec.lua
+  scenario: can be applied on a consumer (DB-less configuration)
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: termination
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: consumer-termination
+          paths: [/]
+  plugins:
+    - name: key-auth
+  consumers:
+    - username: bob
+      keyauth_credentials:
+        - key: kong
+      plugins:
+        - name: request-termination
+          config: {}
+steps:
+  - request: {method: GET, target: /request}
+    expect:
+      response: {status: 401, json: {message: No API key found in request}}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /request
+      headers: [[apikey, kong]]
+    expect:
+      response: {status: 503, json: {message: Service unavailable}}
+      upstream: {count: 0}

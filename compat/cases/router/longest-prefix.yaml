@@ -1,0 +1,35 @@
+id: longest-prefix
+description: Select the longer of two matching prefixes.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: prioritizes longer paths if same number of headers (path-only adaptation)
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: short
+      url: http://${ECHO_HOST}:${ECHO_PORT}/short
+      routes:
+        - name: short
+          protocols: [http]
+          paths: [/root]
+          strip_path: true
+    - name: long
+      url: http://${ECHO_HOST}:${ECHO_PORT}/long
+      routes:
+        - name: long
+          protocols: [http]
+          paths: [/root/fixture]
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /root/fixture/get
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /long/get

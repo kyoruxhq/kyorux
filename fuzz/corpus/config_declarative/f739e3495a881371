@@ -1,0 +1,13 @@
+_format_version: '2.1'
+_transform: false
+services:
+- name: legacy
+  routes:
+  - name: legacy
+    paths:
+    - /files/[0-9]+%2ejson
+  - expression: http.path == "/files/42.json"
+    name: override
+    priority: 1
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}/upstream

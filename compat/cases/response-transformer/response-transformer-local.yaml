@@ -1,0 +1,41 @@
+id: response-transformer-local
+description: Transform a local JSON error and leave text and malformed JSON intact.
+source:
+  path: spec/03-plugins/15-response-transformer/02-body_transformer_spec.lua
+  scenario: JSON media types and invalid JSON
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      plugins:
+        - name: response-transformer
+          config:
+            add: {json: ['changed:true'], json_types: [boolean]}
+      routes:
+        - paths: [/problem]
+          plugins:
+            - name: request-termination
+              config: {status_code: 418, content_type: application/problem+json, body: '{"ok":false}'}
+        - paths: [/text]
+          plugins:
+            - name: request-termination
+              config: {status_code: 418, content_type: text/plain, body: '{"ok":false}'}
+        - paths: [/invalid]
+          plugins:
+            - name: request-termination
+              config: {status_code: 418, content_type: application/json, body: '{invalid'}
+steps:
+  - request: {method: GET, target: /problem}
+    expect:
+      response: {status: 418, json: {ok: false, changed: true}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /text}
+    expect:
+      response: {status: 418, body: '{"ok":false}'}
+      upstream: {count: 0}
+  - request: {method: GET, target: /invalid}
+    expect:
+      response: {status: 418, body: '{invalid'}
+      upstream: {count: 0}

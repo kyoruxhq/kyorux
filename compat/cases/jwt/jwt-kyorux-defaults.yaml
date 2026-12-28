@@ -1,0 +1,228 @@
+id: jwt-kyorux-defaults
+description: Require exp and use the Authorization header with the Kyorux defaults.
+source:
+  path: spec/03-plugins/16-jwt/03-access_spec.lua
+  scenario: Unauthorized and HS256 / authorization errors and consumer headers
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols:
+            - http
+          paths:
+            - /
+          strip_path: false
+      plugins:
+        - name: jwt
+          config: {}
+  consumers:
+    - id: 11111111-1111-4111-8111-111111111111
+      username: alice
+      custom_id: external-alice
+      jwt_secrets:
+        - key: alice-issuer
+          secret: jwt-corpus-fixture
+steps:
+  - request:
+      method: GET
+      target: /request
+    expect:
+      response:
+        status: 401
+        json:
+          message: Unauthorized
+        headers:
+          equals:
+            www-authenticate: Bearer
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request?jwt=eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDB9.uXuXfwwfdlSZMyBX1SbTg6zm-7B35edZMUHiv8xAomQ
+    expect:
+      response:
+        status: 401
+        json:
+          message: Unauthorized
+        headers:
+          equals:
+            www-authenticate: Bearer
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDB9.uXuXfwwfdlSZMyBX1SbTg6zm-7B35edZMUHiv8xAomQ]
+        - [X-Consumer-Id, spoofed]
+        - [X-Credential-Identifier, spoofed]
+        - [X-Anonymous-Consumer, 'true']
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-custom-id: external-alice
+            x-consumer-username: alice
+            x-credential-identifier: alice-issuer
+            authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDB9.uXuXfwwfdlSZMyBX1SbTg6zm-7B35edZMUHiv8xAomQ
+          absent:
+            - x-anonymous-consumer
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIifQ.hVPndnmhFhN22Muhj-ui31irSYXZN823y1lYa3sWx0I]
+    expect:
+      response:
+        status: 401
+        json:
+          exp: must be a number
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjF9.8TE9SrzoZIRuPqrYhoFsB4ZPzgw4uhN9_wstcLdrKoM]
+    expect:
+      response:
+        status: 401
+        json:
+          exp: token expired
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjQxMDI0NDQ4MDB9.PKAitL9u_VzBaE4p7pYm05ksF1PibPoZtTD6kjbdR3o]
+    expect:
+      response:
+        status: 401
+        json:
+          message: No mandatory 'iss' in claims
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiIiLCJleHAiOjQxMDI0NDQ4MDB9.PduvqhIHTQ1hF7bBaUZVYtZT3_d2cKUNva8nxF-jUeg]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Invalid 'iss' in claims
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJub2JvZHkiLCJleHAiOjQxMDI0NDQ4MDB9.9CqMfDP9rn3b-DTRK-q3ZB8_a3rNx87iQM7cXUhx8TM]
+    expect:
+      response:
+        status: 401
+        json:
+          message: No credentials found for given 'iss'
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzUxMiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDB9.stgDSyaNpvKDxg18EKnGH_cb9Df6siUg9qEvvJ3K4A_JLCD9BP3ei86pgOgLt9iMtVD1iSuUsvWLPzRHu_gRDA]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Invalid algorithm
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDB9.OwKUbUvKeUhE5cSwsO0m5-VW0_6djAnIPvN4rDuGHRg]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Invalid signature
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer invalid.jwt.token]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Bad token; invalid JSON
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJub25lIn0.eyJpc3MiOiJhbGljZS1pc3N1ZXIifQ._5PY-C07dDL-W6iwhFPUi-GKDkvalYseTDvPQ008JcU]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Bad token; invalid alg
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, BEARER eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDB9.uXuXfwwfdlSZMyBX1SbTg6zm-7B35edZMUHiv8xAomQ]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Unauthorized
+        headers:
+          equals:
+            www-authenticate: Bearer
+      upstream:
+        count: 0

@@ -1,0 +1,19 @@
+_format_version: '3.0'
+services:
+- host: ${ECHO_HOST}
+  name: echo
+  port: ${ECHO_PORT}
+  routes:
+  - name: response-rates
+    paths:
+    - /
+    plugins:
+    - config:
+        limits:
+          image:
+            day: 4
+          video:
+            day: 2
+            year: 5
+      name: response-ratelimiting
+    strip_path: false

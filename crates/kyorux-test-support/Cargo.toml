@@ -1,0 +1,16 @@
+[package]
+name = "kyorux-test-support"
+description = "Process and socket fixtures for Kyorux integration tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["net"] }

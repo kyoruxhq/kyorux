@@ -1,0 +1,18 @@
+_format_version: '3.0'
+services:
+- host: ${ECHO_HOST}
+  name: echo
+  port: ${ECHO_PORT}
+  routes:
+  - name: strict
+    paths:
+    - /
+    plugins:
+    - config:
+        block_on_first_violation: true
+        hide_client_headers: true
+        limits:
+          video:
+            day: 1
+      name: response-ratelimiting
+    strip_path: false

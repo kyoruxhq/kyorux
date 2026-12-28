@@ -1,0 +1,57 @@
+id: status-local-drain
+description: Drain and resume through a loopback service with a DB-less probe budget.
+source:
+  path: spec/02-integration/08-status_api/04-kyorux_probes_spec.lua
+  scenario: Drain and resume through a loopback service with a DB-less probe budget.
+requires: [http, router]
+kong_conf: |
+  kyorux_readiness_pg_timeout = 150
+config:
+  _format_version: '3.0'
+  services:
+    - name: loopback
+      url: http://127.0.0.1:${STATUS_PORT}
+      routes:
+        - paths: [/]
+          strip_path: false
+steps:
+  - request: {method: POST, target: '/status/ready?status=draining&ttl=-1'}
+    expect:
+      response: {status: 400, json: {message: Invalid drain TTL}}
+      upstream: {count: 0}
+  - request: {method: POST, target: '/status/ready?status=draining&ttl=2147484'}
+    expect:
+      response: {status: 400, json: {message: Invalid drain TTL}}
+      upstream: {count: 0}
+  - request: {method: POST, target: '/status/ready?status=draining&ttl=0'}
+    expect:
+      response: {status: 204}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/status/ready'}
+    expect:
+      response: {status: 503, json: {message: draining}}
+      upstream: {count: 0}
+  - request: {method: POST, target: '/status/ready?status=ready'}
+    expect:
+      response: {status: 204}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/status/ready'}
+    expect:
+      response: {status: 200, json: {message: ready}}
+      upstream: {count: 0}
+  - request: {method: POST, target: '/status/ready?status=draining'}
+    expect:
+      response: {status: 204}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/status/ready'}
+    expect:
+      response: {status: 503, json: {message: draining}}
+      upstream: {count: 0}
+  - request: {method: POST, target: '/status/ready?status=ready'}
+    expect:
+      response: {status: 204}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/status/ready'}
+    expect:
+      response: {status: 200, json: {message: ready}}
+      upstream: {count: 0}

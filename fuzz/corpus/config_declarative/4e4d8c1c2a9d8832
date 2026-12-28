@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: normalize
+  routes:
+  - name: normalize
+    paths:
+    - /hello
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}

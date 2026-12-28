@@ -1,0 +1,29 @@
+id: node-route-debug
+description: Route metadata is exposed only for an opted-in request.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: allow_debug_header and Kong-Debug
+requires: [http, router]
+kong_conf: |
+  allow_debug_header = on
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: example
+          paths: [/echo]
+steps:
+  - request: {method: GET, target: /echo}
+    expect:
+      response: {status: 200, headers: {absent: [Kong-Route-Id, Kong-Service-Id]}}
+      upstream: {count: 1}
+  - request: {method: GET, target: /echo, headers: [[Kong-Debug, '0']]}
+    expect:
+      response:
+        status: 200
+        headers:
+          present: [Kong-Route-Id, Kong-Service-Id]
+          equals: {Kong-Route-Name: example, Kong-Service-Name: echo}
+      upstream: {count: 1}

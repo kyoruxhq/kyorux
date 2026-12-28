@@ -1,0 +1,36 @@
+id: response-ratelimiting-block-in-access
+description: Strict depletion blocks before sending a request upstream and hidden headers stay hidden.
+source:
+  path: spec/03-plugins/24-response-rate-limiting/04-access_spec.lua
+  scenario: block on first violation and hide client headers
+requires: [http, router]
+step_interval_ms: 100
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      host: "${ECHO_HOST}"
+      port: "${ECHO_PORT}"
+      routes:
+        - name: strict
+          paths: [/]
+          strip_path: false
+          plugins:
+            - name: response-ratelimiting
+              config:
+                limits: { video: { day: 1 } }
+                hide_client_headers: true
+                block_on_first_violation: true
+steps:
+  - request: { method: GET, target: "/response-headers?x-kong-limit=video%3D1" }
+    expect:
+      response:
+        status: 200
+        headers: { absent: [x-kong-limit, x-ratelimit-limit-video-day, x-ratelimit-remaining-video-day] }
+      upstream:
+        count: 1
+        headers: { equals: { x-ratelimit-remaining-video: "1" } }
+  - request: { method: GET, target: /response-headers }
+    expect:
+      response: { status: 429, json: { message: "API rate limit exceeded for 'video'" } }
+      upstream: { count: 0 }

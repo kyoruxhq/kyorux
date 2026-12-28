@@ -1,0 +1,30 @@
+id: http-proxy-protocol-h2c
+description: Use the trusted PROXY v1 source for h2c access checks.
+source:
+  path: spec/02-integration/05-proxy/03-upstream_headers_spec.lua
+  scenario: Original peer and effective address with the PROXY protocol
+requires: [http, router]
+grpc: {downstream: h2c}
+kong_conf: |
+  proxy_listen = 0.0.0.0:${PROXY_PORT} proxy_protocol http2
+  real_ip_header = proxy_protocol
+  trusted_ips = 0.0.0.0/0
+  port_maps = 8091:${PROXY_PORT}
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/echo]
+          plugins:
+            - name: ip-restriction
+              config: {deny: [203.0.113.5]}
+steps:
+  - request:
+      method: GET
+      target: /echo
+      connection_prefix_base64: "UFJPWFkgVENQNCAyMDMuMC4xMTMuNSAxOTIuMC4yLjIgMzEyMzQgODQ0Mw0K"
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}

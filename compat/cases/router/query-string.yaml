@@ -1,0 +1,42 @@
+id: query-string
+description: Preserve URI arguments, including a key with no value.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: preserves URI arguments / does proxy a querystring with an empty value
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: query
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: query
+          protocols: [http]
+          hosts: [mock-upstream.test]
+steps:
+  - request:
+      method: GET
+      target: /get?foo=bar&hello=world
+      headers:
+        - [Host, mock-upstream.test]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /get?foo=bar&hello=world
+  - request:
+      method: GET
+      target: /get?hello
+      headers:
+        - [Host, mock-upstream.test]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /get?hello

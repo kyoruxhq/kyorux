@@ -1,0 +1,45 @@
+id: key-auth-forward
+description: Attach consumer headers and forward apikey when hide_credentials is false.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: config.hide_credentials / headers false sends key to upstream
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            key_names: [apikey]
+            hide_credentials: false
+  consumers:
+    - username: bob
+      keyauth_credentials:
+        - key: kong
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [apikey, kong]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: bob
+            apikey: kong
+          present: [x-consumer-id, x-credential-identifier]
+          absent: [x-anonymous-consumer]

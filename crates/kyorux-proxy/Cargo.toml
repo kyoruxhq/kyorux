@@ -1,0 +1,64 @@
+[package]
+name = "kyorux-proxy"
+description = "Pingora integration: request lifecycle, plugin dispatch and upstream I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+arc-swap.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+bytes.workspace = true
+memchr.workspace = true
+flate2.workspace = true
+form_urlencoded.workspace = true
+hickory-resolver.workspace = true
+http.workspace = true
+h2 = "0.4"
+prost.workspace = true
+lru.workspace = true
+kyorux-config.workspace = true
+kyorux-pdk.workspace = true
+kyorux-plugins.workspace = true
+kyorux-router.workspace = true
+kyorux-wasm = { path = "../kyorux-wasm" }
+md5.workspace = true
+multer.workspace = true
+openssl.workspace = true
+postgres-openssl.workspace = true
+percent-encoding.workspace = true
+time.workspace = true
+tokio-openssl.workspace = true
+tokio-postgres.workspace = true
+pingora-core.workspace = true
+pingora-error.workspace = true
+pingora-http.workspace = true
+pingora-proxy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_norway.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+tokio-tungstenite.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+xxhash-rust.workspace = true
+
+socket2.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+kyorux-test-support.workspace = true
+wit-component = "0.254.2"

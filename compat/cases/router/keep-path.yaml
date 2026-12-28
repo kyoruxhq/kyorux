@@ -1,0 +1,29 @@
+id: keep-path
+description: Forward the full matched request path when strip_path is false.
+source:
+  path: spec/fixtures/router_path_handling_tests.lua
+  scenario: service /, route /route, strip_path false, v0, request /routereq
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: keep
+      url: http://${ECHO_HOST}:${ECHO_PORT}/
+      routes:
+        - name: keep
+          protocols: [http]
+          paths: [/route]
+          strip_path: false
+          path_handling: v0
+steps:
+  - request:
+      method: GET
+      target: /routereq
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /routereq

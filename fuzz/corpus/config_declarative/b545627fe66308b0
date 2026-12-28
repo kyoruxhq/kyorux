@@ -1,0 +1,21 @@
+_format_version: '3.0'
+services:
+- name: service
+  routes:
+  - name: header-exit
+    paths:
+    - /header-exit
+    plugins:
+    - config:
+        access:
+        - 'assert(not pcall(kong.service.response.get_status))
+
+          '
+        header_filter:
+        - 'assert(kong.service.response.get_status() == 200)
+
+          return kong.response.exit(418, "header exit", {["X-Phase"] = "header_filter"})
+
+          '
+      name: post-function
+  url: http://${ECHO_HOST}:${ECHO_PORT}

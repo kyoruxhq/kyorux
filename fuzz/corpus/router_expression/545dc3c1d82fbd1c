@@ -1,0 +1,1 @@
+http.path == "/foobar" && any(http.queries.a) == "2"

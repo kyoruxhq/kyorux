@@ -1,0 +1,34 @@
+_format_version: '3.0'
+plugins:
+- config:
+    access:
+    - 'assert(ngx.ctx.certificate_called == nil)
+
+      assert(kong.ctx.shared.certificate_called == nil)
+
+      return kong.response.exit(200, {phase = ngx.get_phase()})
+
+      '
+    certificate:
+    - 'assert(ngx.get_phase() == "ssl_cert")
+
+      ngx.ctx.certificate_called = true
+
+      kong.ctx.shared.certificate_called = true
+
+      '
+  name: pre-function
+- config:
+    certificate:
+    - 'assert(ngx.ctx.certificate_called)
+
+      assert(kong.ctx.shared.certificate_called)
+
+      '
+  name: post-function
+routes:
+- name: ssl
+  paths:
+  - /ssl
+  protocols:
+  - https

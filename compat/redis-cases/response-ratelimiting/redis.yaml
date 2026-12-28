@@ -1,0 +1,59 @@
+id: response-ratelimiting-redis
+description: Redis increments named response limits and preserves the same response and upstream semantics.
+source:
+  path: spec/03-plugins/24-response-rate-limiting/04-access_spec.lua
+  scenario: remaining counters, multiple limits, and response-phase blocking
+requires: [http, router]
+step_interval_ms: 100
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      host: "${ECHO_HOST}"
+      port: "${ECHO_PORT}"
+      routes:
+        - name: response-rates
+          paths: [/]
+          strip_path: false
+          plugins:
+            - name: response-ratelimiting
+              config:
+                policy: redis
+                redis: { host: '${ECHO_HOST}', port: 16379, password: rl-redis-test, database: 5 }
+                limits: { video: { day: 2, year: 5 }, image: { day: 4 } }
+steps:
+  - request: { method: GET, target: "/response-headers?x-kong-limit=video%3D2&x-kong-limit=image%3D1" }
+    expect:
+      response:
+        status: 200
+        headers:
+          absent: [x-kong-limit]
+          equals:
+            x-ratelimit-limit-video-day: "2"
+            x-ratelimit-remaining-video-day: "0"
+            x-ratelimit-remaining-video-year: "3"
+            x-ratelimit-remaining-image-day: "3"
+      upstream:
+        count: 1
+        headers: { equals: { x-ratelimit-remaining-video: "2", x-ratelimit-remaining-image: "4" } }
+  - request: { method: GET, target: "/response-headers?x-kong-limit=video%3D1%2C%20image%3D1" }
+    expect:
+      response:
+        status: 429
+        body: ""
+        headers:
+          absent: [x-kong-limit]
+          equals: { x-ratelimit-remaining-video-day: "0", x-ratelimit-remaining-image-day: "2" }
+      upstream:
+        count: 1
+        headers: { equals: { x-ratelimit-remaining-video: "0" } }
+  - request: { method: GET, target: "/response-headers?x-kong-limit=image%3D1" }
+    expect:
+      response:
+        status: 200
+        headers:
+          absent: [x-kong-limit]
+          equals: { x-ratelimit-remaining-video-day: "0", x-ratelimit-remaining-image-day: "2" }
+      upstream:
+        count: 1
+        headers: { equals: { x-ratelimit-remaining-video: "0", x-ratelimit-remaining-image: "3" } }

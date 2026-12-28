@@ -1,0 +1,22 @@
+id: node-ignored-body-keys
+description: The two legacy body size spellings leave the HTTP limit at its default.
+source:
+  path: spec/01-unit/04-prefix_handler_spec.lua
+  scenario: HTTP body size directives
+requires: [http, router]
+kong_conf: |
+  client_max_body_size = 1
+  nginx_client_max_body_size = 2
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/plain]
+          plugins:
+            - name: request-termination
+              config: {status_code: 200, content_type: text/plain, body: accepted}
+steps:
+  - request: {method: POST, target: /plain, body: abcd}
+    expect: {response: {status: 200, body: accepted}, upstream: {count: 0}}

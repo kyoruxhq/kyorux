@@ -1,0 +1,28 @@
+_format_version: "3.0"
+_transform: false
+services:
+  - name: api
+    url: https://example.test/api
+    tags: [demo, demo]
+    routes:
+      - name: items
+        hosts: ["*.example.test"]
+        methods: [GET, GET, PUT]
+        paths: [/items, '~/(items)/(?<id>\d+)']
+        plugins:
+          - name: request-termination
+            config: {status_code: 200, message: ok}
+    plugins:
+      - name: key-auth
+consumers:
+  - username: client@example.test
+    plugins:
+      - name: rate-limiting
+        config: {policy: local, minute: 10}
+    keyauth_credentials:
+      - key: sample-key
+      - consumer: client@example.test
+        key: another-sample-key
+plugins:
+  - name: custom-plugin
+    config: {custom: [1, null, true, {nested: value}]}

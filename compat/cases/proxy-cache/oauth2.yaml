@@ -1,0 +1,77 @@
+id: proxy-cache-oauth2
+description: Partition the same OAuth2 credential by authenticated user and scope.
+source:
+  path: spec/03-plugins/31-proxy-cache/06-identity_spec.lua
+  scenario: Keep user and scope in the authenticated cache key.
+requires: [http, router]
+kong_conf: |
+  trusted_ips = 0.0.0.0/0, ::/0
+config:
+  _format_version: '3.0'
+  services:
+    - id: 00000000-0000-4000-8000-000000000051
+      name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/protected]
+          plugins:
+            - name: proxy-cache
+              config: {strategy: memory}
+            - name: oauth2
+              config:
+                provision_key: provision-fixture
+                enable_authorization_code: true
+                accept_http_if_already_terminated: true
+  consumers:
+    - username: test
+      oauth2_credentials:
+        - id: 00000000-0000-4000-8000-000000000052
+          name: Static Client
+          client_id: fixture
+          client_secret: fixture-secret
+          redirect_uris: [https://example.test/finish]
+          oauth2_tokens:
+            - service: 00000000-0000-4000-8000-000000000051
+              access_token: fixture-access-0
+              authenticated_userid: alice
+              scope: read
+              expires_in: 0
+            - service: 00000000-0000-4000-8000-000000000051
+              access_token: fixture-access-1
+              authenticated_userid: bob
+              scope: read
+              expires_in: 0
+            - service: 00000000-0000-4000-8000-000000000051
+              access_token: fixture-access-2
+              authenticated_userid: alice
+              scope: write
+              expires_in: 0
+steps:
+  - request:
+      method: GET
+      target: /protected/cache-public
+      headers: [[Authorization, Bearer fixture-access-0]]
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}}}
+      upstream: {count: 1}
+  - request:
+      method: GET
+      target: /protected/cache-public
+      headers: [[Authorization, Bearer fixture-access-1]]
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}}}
+      upstream: {count: 1}
+  - request:
+      method: GET
+      target: /protected/cache-public
+      headers: [[Authorization, Bearer fixture-access-2]]
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}}}
+      upstream: {count: 1}
+  - request:
+      method: GET
+      target: /protected/cache-public
+      headers: [[Authorization, Bearer fixture-access-0]]
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Hit}}}
+      upstream: {count: 0}

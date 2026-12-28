@@ -1,0 +1,18 @@
+_format_version: '3.0'
+services:
+- name: rpc
+  routes:
+  - name: proxy
+    paths:
+    - /compat.Echo
+    preserve_host: true
+    protocols:
+    - grpc
+  - hosts:
+    - tls-only.example
+    name: tls-only
+    paths:
+    - /requires-tls
+    protocols:
+    - grpcs
+  url: grpc://${ECHO_HOST}:${ECHO_PORT}

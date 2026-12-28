@@ -1,0 +1,11 @@
+syntax = "proto2";
+
+package compat;
+
+message JsonMessage {
+  optional string greeting = 1;
+}
+
+service Json {
+  rpc Echo(JsonMessage) returns (JsonMessage);
+}

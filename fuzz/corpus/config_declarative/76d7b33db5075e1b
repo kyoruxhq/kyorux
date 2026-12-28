@@ -1,0 +1,23 @@
+_format_version: '3.0'
+services:
+- host: ${ECHO_HOST}
+  name: echo
+  port: ${ECHO_PORT}
+  routes:
+  - name: default
+    paths:
+    - /default
+    plugins:
+    - config:
+        allowed_payload_size: 4
+        size_unit: bytes
+      name: request-size-limiting
+  - name: strict
+    paths:
+    - /strict
+    plugins:
+    - config:
+        allowed_payload_size: 4
+        require_content_length: true
+        size_unit: bytes
+      name: request-size-limiting

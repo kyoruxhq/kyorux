@@ -1,0 +1,247 @@
+id: admin-metadata
+description: Read node metadata, redaction, metrics, export, and schema validation.
+source:
+  path: spec/02-integration/04-admin_api/02-kong_routes_spec.lua
+  scenario: Read node metadata, redaction, metrics, export, and schema validation.
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+steps:
+- request:
+    method: GET
+    target: /
+  expect:
+    response:
+      status: 200
+      json:
+        version: 3.9.4
+        tagline: Welcome to kong
+        edition: community
+        node_id: any
+        hostname: any
+        lua_version: any
+        timers:
+          running: 0
+          pending: 0
+        configuration:
+          database: 'off'
+          router_flavor: traditional_compatible
+          pg_password: '******'
+        plugins:
+          available_on_server:
+            prometheus:
+              version: 3.9.4
+              priority: 13
+          enabled_in_cluster: []
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /status
+  expect:
+    response:
+      status: 200
+      json:
+        configuration_hash: any
+        server:
+          total_requests: 0
+        memory:
+          lua_shared_dicts: {}
+          workers_lua_vms: []
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /endpoints
+  expect:
+    response:
+      status: 200
+      json:
+        data: []
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /config
+  expect:
+    response:
+      status: 200
+      json:
+        config: '_transform: false
+
+          _format_version: ''3.0''
+
+          '
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /metrics
+  expect:
+    response:
+      status: 200
+      headers:
+        equals:
+          content-type: text/plain; charset=UTF-8
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /schemas/no-such-entity
+  expect:
+    response:
+      status: 404
+      json:
+        message: No entity named 'no-such-entity'
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /schemas/plugins/no-such-plugin
+  expect:
+    response:
+      status: 404
+      json:
+        message: No plugin named 'no-such-plugin'
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /schemas/plugins/request-termination
+  expect:
+    response:
+      status: 200
+      json:
+        entity_checks: []
+        fields:
+        - protocols:
+            required: true
+            type: set
+            elements:
+              type: string
+              one_of:
+              - grpc
+              - grpcs
+              - http
+              - https
+            default:
+            - grpc
+            - grpcs
+            - http
+            - https
+            description: A set of strings representing HTTP protocols.
+        - config:
+            required: true
+            type: record
+            fields:
+            - status_code:
+                required: true
+                type: integer
+                default: 503
+                between:
+                - 100
+                - 599
+                description: The response code to send. Must be an integer between 100 and 599.
+            - message:
+                type: string
+                description: The message to send, if using the default response generator.
+            - content_type:
+                type: string
+                description: Content type of the raw response configured with `config.body`.
+            - body:
+                type: string
+                description: The raw response body to send. This is mutually exclusive with the `config.message`
+                  field.
+            - echo:
+                required: true
+                description: When set, the plugin will echo a copy of the request back to the client.
+                  The main usecase for this is debugging. It can be combined with `trigger` in order to
+                  debug requests on live systems without disturbing real traffic.
+                type: boolean
+                default: false
+            - trigger:
+                type: string
+                description: A string representing an HTTP header name.
+    upstream:
+      count: 0
+- request:
+    method: POST
+    target: /schemas/services/validate
+    headers:
+    - - content-type
+      - application/json
+    body: '{"host": "example.test"}'
+  expect:
+    response:
+      status: 200
+      json:
+        message: schema validation successful
+    upstream:
+      count: 0
+- request:
+    method: POST
+    target: /schemas/services/validate
+    headers:
+    - - content-type
+      - application/json
+    body: '{}'
+  expect:
+    response:
+      status: 400
+      json:
+        fields:
+          host: required field missing
+        code: 2
+        name: schema violation
+        message: 'schema violation (host: required field missing)'
+    upstream:
+      count: 0
+- request:
+    method: POST
+    target: /schemas/plugins/validate
+    headers:
+    - - content-type
+      - application/json
+    body: '{"name": "request-termination", "config": {"status_code": 99, "bad": 1}}'
+  expect:
+    response:
+      status: 400
+      json:
+        fields:
+          config:
+            status_code: value should be between 100 and 599
+            bad: unknown field
+        code: 2
+        name: schema violation
+        message: '2 schema violations (config.bad: unknown field; config.status_code: value should be
+          between 100 and 599)'
+    upstream:
+      count: 0
+- request:
+    method: POST
+    target: /schemas/plugins/validate
+    headers:
+    - - content-type
+      - application/json
+    body: '{"name": "key-auth", "config": {}}'
+  expect:
+    response:
+      status: 200
+      json:
+        message: schema validation successful
+    upstream:
+      count: 0
+normalize:
+  response_json:
+  - /config
+  - /configuration_hash
+  - /data
+  - /hostname
+  - /lua_version
+  - /memory
+  - /node_id
+  - /server/total_requests
+  - /timers
+kong_conf: |
+  pg_password = case-private-value

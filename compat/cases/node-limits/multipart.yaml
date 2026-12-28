@@ -1,0 +1,28 @@
+id: node-admin-multipart-limit
+description: The multipart envelope counts toward the Admin body limit.
+source:
+  path: spec/02-integration/04-admin_api/15-off_spec.lua
+  scenario: Multipart configuration upload
+requires: [http, router]
+admin: true
+kong_conf: |
+  nginx_admin_client_max_body_size = 107
+config:
+  _format_version: '3.0'
+steps:
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, 'multipart/form-data; boundary=x']]
+      body: "--x\r\nContent-Disposition: form-data; name=\"config\"; filename=\"kong.yml\"\r\n\r\n_format_version: \"3.0\"\n\r\n--x--\r\n"
+    expect:
+      response: {status: 201}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, 'multipart/form-data; boundary=x']]
+      body: "--x\r\nContent-Disposition: form-data; name=\"config\"; filename=\"kong.yml\"\r\n\r\n_format_version: \"3.0\"\n\r\n--x--\r\nx"
+    expect:
+      response: {status: 413}
+      upstream: {count: 0}

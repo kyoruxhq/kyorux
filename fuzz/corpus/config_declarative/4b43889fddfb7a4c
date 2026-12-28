@@ -1,0 +1,40 @@
+_format_version: '3.0'
+consumers:
+- plugins:
+  - config:
+      message: Forbidden
+      status_code: 403
+    name: request-termination
+  username: nobody
+- keyauth_credentials:
+  - key: fixture
+  username: vault-user
+plugins:
+- config:
+    cookie_name: vault_session
+    secret: '{vault://env/ath}'
+  name: session
+  route: node-vault
+- config:
+    cookie_name: vault_session
+    secret: '{vault://app-env/th}'
+  name: session
+  route: named-vault
+- config:
+    anonymous: nobody
+  name: key-auth
+services:
+- name: vault-echo
+  routes:
+  - name: node-vault
+    paths:
+    - /node-vault
+  - name: named-vault
+    paths:
+    - /named-vault
+  url: http://${ECHO_HOST}:${ECHO_PORT}
+vaults:
+- config:
+    prefix: PA
+  name: env
+  prefix: app-env

@@ -1,0 +1,45 @@
+id: key-auth-hide-query
+description: Remove only the API-key query argument and preserve the other arguments in their original order.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: config.hide_credentials / removes apikey and preserves order of query parameters
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            key_in_query: true
+            hide_credentials: true
+  consumers:
+    - username: bob
+      id: 11111111-1111-4111-8111-111111111111
+      keyauth_credentials:
+        - key: kong
+          id: 22222222-2222-4222-8222-222222222222
+steps:
+  - request:
+      method: GET
+      target: /request?c=value1&b=value2&apikey=kong&a=value3
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /request?c=value1&b=value2&a=value3
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-username: bob
+            x-credential-identifier: 22222222-2222-4222-8222-222222222222
+          absent: [x-anonymous-consumer, apikey]

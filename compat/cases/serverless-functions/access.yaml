@@ -1,0 +1,100 @@
+id: serverless-functions-access
+description: Run access chunks in order, keep closure upvalues and return Kong or nginx responses.
+source:
+  path: spec/03-plugins/33-serverless-functions/02-access_spec.lua
+  scenario: request termination and invocation count
+requires: [http, router]
+kong_conf: |
+  nginx_worker_processes = 1
+config:
+  _format_version: '3.0'
+  services:
+    - name: functions
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: counter
+          paths: [/counter]
+          plugins:
+            - name: pre-function
+              config:
+                access:
+                  - |
+                    local counter = 0
+                    return function()
+                      counter = counter + 1
+                      kong.ctx.plugin.counter = counter
+                    end
+                  - |
+                    return kong.response.exit(406, { count = kong.ctx.plugin.counter })
+        - name: raw-body
+          paths: [/raw-body]
+          plugins:
+            - name: post-function
+              config:
+                access:
+                  - |
+                    ngx.req.read_body()
+                    ngx.status = ngx.HTTP_OK
+                    ngx.header["X-Lua-Body"] = "count"
+                    ngx.say(tonumber(ngx.req.get_body_data()) + 1)
+                    ngx.exit(ngx.status)
+        - name: exception
+          paths: [/exception]
+          plugins:
+            - name: pre-function
+              config:
+                access: ["error('access failure')"]
+        - name: nginx-status
+          paths: [/nginx-status]
+          plugins:
+            - name: post-function
+              config:
+                access: ["ngx.status = 400", "ngx.exit(ngx.status)"]
+        - name: cache
+          paths: [/cache]
+          plugins:
+            - name: pre-function
+              config:
+                access:
+                  - |
+                    assert(kong.cache:get("functions-corpus", nil, function()
+                      assert(kong.request.get_method() == "GET")
+                      return "value"
+                    end))
+                    return kong.response.exit(200, {
+                      cached = kong.cache:get("functions-corpus"),
+                      plugins = kong.configuration.plugins[1],
+                      restricted = kong.configuration.pg_password == nil
+                        and kong.cache.cluster_events == nil
+                    })
+normalize:
+  response_body_request_id: true
+steps:
+  - request: {method: GET, target: /counter}
+    expect:
+      response: {status: 406, json: {count: 1}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /counter}
+    expect:
+      response: {status: 406, json: {count: 2}}
+      upstream: {count: 0}
+  - request: {method: POST, target: /raw-body, body: '7'}
+    expect:
+      response:
+        status: 200
+        body: "8\n"
+        headers:
+          equals: {x-lua-body: count}
+      upstream: {count: 0}
+  - request: {method: GET, target: /exception}
+    expect:
+      response: {status: 500, json: {message: An unexpected error occurred}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /nginx-status}
+    expect:
+      response: {status: 400, body: "Bad request\nrequest_id: ${REQUEST_ID}\n"}
+      upstream: {count: 0}
+  - request: {method: GET, target: /cache}
+    expect:
+      response: {status: 200, json: {cached: value, plugins: bundled, restricted: true}}
+      upstream: {count: 0}

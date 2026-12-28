@@ -1,0 +1,37 @@
+id: correlation-id-keep
+description: Forward a client correlation id unchanged and do not echo it by default.
+source:
+  path: spec/03-plugins/11-correlation-id/01-access_spec.lua
+  scenario: preserves the passed header
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: cid
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: cid
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: correlation-id
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Kong-Request-ID, client-provided]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          absent: [kong-request-id]
+      upstream:
+        count: 1
+        method: GET
+        target: /request
+        headers:
+          equals:
+            kong-request-id: client-provided

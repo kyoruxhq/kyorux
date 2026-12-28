@@ -1,0 +1,29 @@
+_format_version: '3.0'
+services:
+- name: termination
+  routes:
+  - name: maintenance
+    paths:
+    - /maintenance
+    plugins:
+    - config:
+        body: <html><body><h1>Service is down for maintenance</h1></body></html>
+      name: request-termination
+  - name: legal
+    paths:
+    - /legal
+    plugins:
+    - config:
+        body: <html><body><h1>Service is down due to content infringement</h1></body></html>
+        content_type: text/html
+        status_code: 451
+      name: request-termination
+  - name: raw-json
+    paths:
+    - /raw-json
+    plugins:
+    - config:
+        body: '{"code": 1, "message": "Service unavailable"}'
+        status_code: 503
+      name: request-termination
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,39 @@
+[package]
+name = "kyorux-pdk"
+description = "Plugin development kit: plugin trait, request context and Kong schema descriptors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+bytes.workspace = true
+form_urlencoded.workspace = true
+futures-util.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+lru.workspace = true
+multer.workspace = true
+openssl.workspace = true
+percent-encoding.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "net", "io-util", "sync", "time"] }
+tokio-openssl.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+kyorux-test-support.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

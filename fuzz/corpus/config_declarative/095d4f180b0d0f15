@@ -1,0 +1,52 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - name: request
+    paths:
+    - /request
+    plugins:
+    - config:
+        add:
+          headers:
+          - X-Renamed:ignored
+          - X-Reinsert:added
+          - Host:ignored.test
+          querystring:
+          - renamed:ignored
+          - reinsert:added value
+        append:
+          headers:
+          - X-Renamed:extra
+          - X-Dup:#literal
+          querystring:
+          - renamed:extra
+          - dup:a:b
+        remove:
+          headers:
+          - X-Discard
+          - X-Reinsert
+          querystring:
+          - discard
+          - reinsert
+        rename:
+          headers:
+          - X-Old:X-Renamed
+          - X-Missing:X-Unused
+          - recase:Recase
+          querystring:
+          - old:renamed
+          - missing:unused
+        replace:
+          headers:
+          - X-Renamed:replacement
+          - X-Missing:ignored
+          - Host:other.test
+          querystring:
+          - renamed:replacement
+          - missing:ignored
+      name: request-transformer
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

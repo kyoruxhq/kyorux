@@ -1,0 +1,36 @@
+id: grpc-h2-tls
+description: TLS gRPC on both hops
+source:
+  path: spec/02-integration/05-proxy/19-grpc_proxy_spec.lua
+  scenario: TLS gRPC on both hops
+requires: [http, router]
+
+grpc: {downstream: h2, upstream_tls: true}
+kong_conf: |
+  proxy_listen = 0.0.0.0:${PROXY_PORT} ssl http2
+config:
+  _format_version: "3.0"
+  services:
+    - name: rpc
+      url: "grpcs://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: proxy
+          protocols: [grpcs]
+          hosts: [tls-rpc.example]
+          snis: [tls-rpc.example]
+steps:
+  - request:
+      method: POST
+      target: /compat.Echo/Echo
+      headers: [[Host, tls-rpc.example], [Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 200
+        body_base64: "AAAAAAcKBWhlbGxv"
+        trailers: {equals: {grpc-status: "0"}}
+      upstream:
+        count: 1
+        method: POST
+        target: /compat.Echo/Echo
+        headers: {equals: {x-forwarded-proto: https, te: trailers}}

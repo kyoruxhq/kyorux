@@ -1,0 +1,25 @@
+_format_version: '3.0'
+consumers:
+- keyauth_credentials:
+  - key: kong
+  username: bob
+services:
+- name: echo
+  plugins:
+  - config:
+      key_in_body: true
+    name: key-auth
+  - config:
+      replace:
+        body:
+        - foo:$(headers.x_value)
+        headers:
+        - X-Value:after
+    name: request-transformer
+  - config:
+      secret_v1: client-secret
+    name: standard-webhooks
+  routes:
+  - paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

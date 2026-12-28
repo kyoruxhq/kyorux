@@ -1,0 +1,46 @@
+id: request-termination-echo
+description: Echo a request and its matched entities when the configured trigger is present.
+source:
+  path: spec/03-plugins/14-request-termination/02-access_spec.lua
+  scenario: Echo with a query trigger, request body, and route captures.
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo-upstream
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: debug
+          hosts: [debug.example]
+          paths: ['~/echo/(?<item>[a-z]+)']
+          plugins:
+            - name: request-termination
+              config: {status_code: 404, echo: true, trigger: debug}
+steps:
+  - request: {method: GET, target: /echo/sample, headers: [[Host, debug.example]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /}
+  - request:
+      method: POST
+      target: /echo/sample?debug=1&debug=2
+      headers: [[Host, debug.example], [Content-Type, application/json]]
+      body: '{"hello":"there"}'
+    expect:
+      response:
+        status: 404
+        json:
+          message: Not found
+          matched_route: {name: debug}
+          matched_service: {name: echo-upstream}
+          request:
+            scheme: http
+            host: debug.example
+            path: /echo/sample
+            method: POST
+            headers: {content-type: application/json}
+            query: {debug: ['1', '2']}
+            body: {hello: there}
+            raw_body: '{"hello":"there"}'
+            uri_captures: {named: {item: sample}, unnamed: [sample]}
+      upstream: {count: 0}

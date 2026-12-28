@@ -1,0 +1,109 @@
+id: custom-proxy-error-templates
+description: Render configured templates on routing, plugin, upstream, and malformed or oversized HTTP request errors.
+source:
+  path: spec/02-integration/05-proxy/12-error_default_type_spec.lua
+  scenario: Custom error templates
+requires: [http, router]
+kong_conf: |
+  error_template_html = ${ERROR_TEMPLATE_DIR}/error.html
+  error_template_json = ${ERROR_TEMPLATE_DIR}/error.json
+  error_template_xml = ${ERROR_TEMPLATE_DIR}/error.xml
+  error_template_plain = ${ERROR_TEMPLATE_DIR}/error.txt
+  nginx_proxy_client_max_body_size = 4
+config:
+  _format_version: "3.0"
+  services:
+    - name: protected
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/protected]
+          plugins:
+            - name: key-auth
+              config: {key_names: [apikey]}
+        - paths: [/literal]
+          plugins:
+            - name: request-termination
+              config: {status_code: 418, content_type: text/plain, body: literal}
+        - paths: [/message]
+          plugins:
+            - name: pre-function
+              config:
+                access:
+                  - |
+                    return kong.response.error(400, kong.request.get_header("x-message"))
+    - name: broken
+      url: http://127.0.0.1:1
+      retries: 0
+      routes:
+        - paths: [/broken]
+normalize:
+  response_body_request_id: true
+steps:
+  - request: {method: GET, target: /missing, headers: [[Accept, "text/html;q=0.4, application/xml;q=0.8"]]}
+    expect:
+      response:
+        status: 404
+        headers: {equals: {content-type: application/xml; charset=utf-8}}
+        body: |
+          <custom><message>no Route matched with those values</message><id>${REQUEST_ID}</id></custom>
+      upstream: {count: 0}
+  - request: {method: GET, target: /protected, headers: [[Accept, text/html]]}
+    expect:
+      response:
+        status: 401
+        headers: {equals: {content-type: text/html; charset=utf-8}}
+        body: |
+          <p>custom: No API key found in request</p>
+          <!-- ${REQUEST_ID} -->
+      upstream: {count: 0}
+  - request: {method: GET, target: /broken, headers: [[Accept, text/plain]]}
+    expect:
+      response:
+        status: 502
+        headers: {equals: {content-type: text/plain; charset=utf-8}}
+        body: |
+          custom [An invalid response was received from the upstream server] (${REQUEST_ID}) %
+      upstream: {count: 0}
+  - request: {method: GET, target: /broken, headers: [[Content-Type, application/xml]]}
+    expect:
+      response:
+        status: 502
+        headers: {equals: {content-type: application/xml; charset=utf-8}}
+        body: |
+          <custom><message>An invalid response was received from the upstream server</message><id>${REQUEST_ID}</id></custom>
+      upstream: {count: 0}
+  - request: {method: POST, target: /protected, body: abcde, headers: [[Content-Type, application/grpc], [Expect, 100-continue]]}
+    expect: {response: {status: 413, json: {message: "Payload too large"}}, upstream: {count: 0}}
+  - request: {method: POST, target: /protected, body: abcde, headers: [[Accept, application/json], [Expect, 100-continue]]}
+    expect:
+      response:
+        status: 413
+        headers: {equals: {content-type: application/json; charset=utf-8}}
+        body: |
+          {"custom":"Payload too large","id":"${REQUEST_ID}"}
+      upstream: {count: 0}
+  - request: {method: GET, target: /protected, headers: [[Accept, application/json], [Host, one.test], [Host, two.test]]}
+    expect:
+      response:
+        status: 400
+        headers: {equals: {content-type: application/json; charset=utf-8}}
+        body: |
+          {"custom":"Bad request","id":"${REQUEST_ID}"}
+      upstream: {count: 0}
+  - request: {method: GET, target: /literal, headers: [[Accept, text/plain]]}
+    expect: {response: {status: 418, body: literal}, upstream: {count: 0}}
+  - request: {method: GET, target: /message, headers: [[Accept, text/html], [x-message, "Plugin message"]]}
+    expect:
+      response:
+        status: 400
+        body: |
+          <p>custom: Plugin message</p>
+          <!-- ${REQUEST_ID} -->
+      upstream: {count: 0}
+  - request: {method: GET, target: /message, headers: [[Accept, application/json], [x-message, "Plugin message"]]}
+    expect:
+      response:
+        status: 400
+        body: |
+          {"custom":"Plugin message","id":"${REQUEST_ID}"}
+      upstream: {count: 0}

@@ -1,0 +1,3 @@
+untrusted_lua = sandbox
+untrusted_lua_sandbox_requires = cjson.safe
+untrusted_lua_sandbox_environment = bit

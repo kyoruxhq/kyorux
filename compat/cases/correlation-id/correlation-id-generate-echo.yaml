@@ -1,0 +1,38 @@
+id: correlation-id-generate-echo
+description: Generate a correlation id under a custom header and echo it downstream.
+source:
+  path: spec/03-plugins/11-correlation-id/01-access_spec.lua
+  scenario: echo_downstream / uuid generator
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: cid
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: cid
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: correlation-id
+          config:
+            header_name: X-Correlation
+            generator: uuid
+            echo_downstream: true
+steps:
+  - request:
+      method: GET
+      target: /request
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          present: [x-correlation]
+      upstream:
+        count: 1
+        method: GET
+        target: /request
+        headers:
+          present: [x-correlation]

@@ -1,0 +1,25 @@
+id: acl-jwt-nested-consumer-plugins
+description: Nested ACL and JWT declarations load without affecting unrelated routes.
+source:
+  path: spec/03-plugins/18-acl/01-api_spec.lua
+  scenario: Keep the plugin consumer constraint on active instances.
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: member
+      plugins:
+        - name: acl
+          config: {allow: [staff]}
+        - name: jwt
+  routes:
+    - name: ready
+      paths: [/ready]
+      plugins:
+        - name: request-termination
+          config: {status_code: 200, message: ready}
+steps:
+  - request: {method: GET, target: /ready}
+    expect:
+      response: {status: 200, json: {message: ready}}
+      upstream: {count: 0}

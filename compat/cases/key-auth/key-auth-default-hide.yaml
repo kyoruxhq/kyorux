@@ -1,0 +1,43 @@
+id: key-auth-default-hide
+description: Hide the API key with Kyorux plugin defaults.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: config.hide_credentials / headers true with the Kyorux schema default
+requires: [http, router, key-auth, kyorux-plugin-defaults]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            key_names: [apikey]
+  consumers:
+    - username: bob
+      keyauth_credentials:
+        - key: kong
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [apikey, kong]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: bob
+          present: [x-consumer-id, x-credential-identifier]
+          absent: [x-anonymous-consumer, apikey]

@@ -1,0 +1,43 @@
+id: http-log-batch
+description: A delayed batch posts a local response to the echo server between two requests.
+source:
+  path: spec/03-plugins/03-http-log/01-log_spec.lua
+  scenario: logs to HTTP with a buffer and adds authorization from URL userinfo
+requires: [http, router]
+step_interval_ms: 1400
+config:
+  _format_version: '3.0'
+  services:
+    - name: logging
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: logged
+          paths: [/logged]
+          plugins:
+            - name: http-log
+              config:
+                http_endpoint: http://bob:password@${ECHO_HOST}:${ECHO_PORT}/collector?ignored=true
+                headers: {X-Log: test}
+                queue: {max_batch_size: 2, max_coalescing_delay: 0.3}
+        - name: check
+          paths: [/check]
+      plugins:
+        - name: request-termination
+          config: {status_code: 418, body: local}
+steps:
+  - request: {method: GET, target: /logged}
+    expect:
+      response: {status: 418, body: local}
+      upstream: {count: 0}
+  - request: {method: GET, target: /check}
+    expect:
+      response: {status: 418, body: local}
+      upstream:
+        count: 1
+        method: POST
+        target: /collector
+        headers:
+          equals:
+            content-type: application/json
+            x-log: test
+            authorization: Basic Ym9iOnBhc3N3b3Jk

@@ -1,0 +1,13 @@
+_format_version: '3.0'
+services:
+- name: cid
+  plugins:
+  - name: correlation-id
+  routes:
+  - name: cid
+    paths:
+    - /
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,20 @@
+_format_version: '3.0'
+consumers:
+- keyauth_credentials:
+  - key: kong
+  username: bob
+services:
+- name: auth
+  plugins:
+  - config:
+      key_names:
+      - apikey
+    name: key-auth
+  routes:
+  - name: auth
+    paths:
+    - /
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

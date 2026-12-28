@@ -1,0 +1,24 @@
+id: custom-proxy-error-templates-grpc
+description: Preserve native gRPC errors when HTTP error templates are set.
+source:
+  path: spec/02-integration/05-proxy/12-error_default_type_spec.lua
+  scenario: Custom error templates preserve native gRPC status
+requires: [http, router]
+grpc: {downstream: h2c}
+kong_conf: |
+  error_template_json = ${ERROR_TEMPLATE_DIR}/error.json
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/other]
+steps:
+  - request: {method: POST, target: /missing, headers: [[content-type, application/grpc]]}
+    expect:
+      response:
+        status: 404
+        body: ""
+        headers: {equals: {content-type: application/grpc, grpc-status: "5", grpc-message: NotFound}}
+      upstream: {count: 0}

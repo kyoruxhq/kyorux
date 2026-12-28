@@ -1,0 +1,59 @@
+id: upstream-service-ca
+description: Service CA lists replace the node trust store, including an explicit empty list.
+source:
+  path: spec/02-integration/05-proxy/18-upstream_tls_spec.lua
+  scenario: upstream certificate verification
+requires: [http, router]
+upstream_tls: {}
+config:
+  _format_version: '3.0'
+  ca_certificates:
+    - {id: 10000000-0000-4000-8000-000000000001, cert: '${TLS_CA}'}
+    - {id: 10000000-0000-4000-8000-000000000002, cert: '${TLS_OTHER_CA}'}
+  services:
+    - name: trusted
+      url: 'https://${ECHO_HOST}:${ECHO_PORT}'
+      tls_verify: true
+      tls_verify_depth: 0
+      ca_certificates: [10000000-0000-4000-8000-000000000001]
+      routes:
+        - {paths: [/trusted], preserve_host: true}
+    - name: wrong
+      url: 'https://${ECHO_HOST}:${ECHO_PORT}'
+      tls_verify: true
+      ca_certificates: [10000000-0000-4000-8000-000000000002]
+      routes:
+        - {paths: [/wrong], preserve_host: true}
+    - name: empty
+      url: 'https://${ECHO_HOST}:${ECHO_PORT}'
+      tls_verify: true
+      ca_certificates: []
+      routes:
+        - {paths: [/empty], preserve_host: true}
+    - name: unverified
+      url: 'https://${ECHO_HOST}:${ECHO_PORT}'
+      tls_verify: false
+      ca_certificates: []
+      routes:
+        - {paths: [/unverified], preserve_host: true}
+steps:
+  - request: {method: GET, target: /trusted, headers: [[Host, upstream.test]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}
+  - request: {method: GET, target: /wrong, headers: [[Host, upstream.test]]}
+    expect:
+      response: {status: 502}
+      upstream: {count: 0}
+  - request: {method: GET, target: /empty, headers: [[Host, upstream.test]]}
+    expect:
+      response: {status: 502}
+      upstream: {count: 0}
+  - request: {method: GET, target: /trusted, headers: [[Host, incorrect.test]]}
+    expect:
+      response: {status: 502}
+      upstream: {count: 0}
+  - request: {method: GET, target: /unverified, headers: [[Host, upstream.test]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}

@@ -1,0 +1,15 @@
+Kyorux API Gateway, Rust engine
+Copyright 2026 The Kyorux authors (https://kyorux.com)
+
+This product includes software developed by the Kyorux authors, licensed
+under the Apache License, Version 2.0. The full license text is in LICENSE.
+
+It includes software developed by Kong Inc. (https://konghq.com/), licensed
+under the Apache License, Version 2.0. Files ported from Kong Gateway or from
+Kyorux on Lua are listed in docs/provenance.tsv.
+
+The session format is ported from lua-resty-session 4.2.0. Its copyright
+notice, conditions and disclaimer are in crates/kyorux-session/LICENSE.lua-resty-session.
+
+Kyorux is not affiliated with, sponsored or endorsed by Kong Inc.
+"Kong" is a trademark of Kong Inc.

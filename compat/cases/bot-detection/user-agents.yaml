@@ -1,0 +1,37 @@
+id: bot-detection-user-agents
+description: Browser and curl requests pass, while built-in and custom bots are rejected.
+source:
+  path: spec/03-plugins/21-bot-detection/01-access_spec.lua
+  scenario: allows regular requests, blocks bots and denied user agents, and allows explicit exceptions
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      host: "${ECHO_HOST}"
+      port: "${ECHO_PORT}"
+      routes:
+        - name: bots
+          paths: [/bots]
+          plugins:
+            - name: bot-detection
+        - name: custom
+          paths: [/custom]
+          plugins:
+            - name: bot-detection
+              config:
+                allow: [facebookexternalhit/1.1]
+                deny: [HelloWorld, facebookexternalhit]
+steps:
+  - request: { method: GET, target: /bots, headers: [[User-Agent, curl/7.43.0]] }
+    expect: { response: { status: 200 }, upstream: { count: 1 } }
+  - request: { method: GET, target: /bots, headers: [[User-Agent, "Googlebot/2.1 (+http://www.google.com/bot.html)"]] }
+    expect: { response: { status: 403, json: { message: Forbidden } }, upstream: { count: 0 } }
+  - request: { method: GET, target: /bots, headers: [[User-Agent, facebookexternalhit/1.1]] }
+    expect: { response: { status: 403 }, upstream: { count: 0 } }
+  - request: { method: GET, target: /custom, headers: [[User-Agent, HelloWorld]] }
+    expect: { response: { status: 403 }, upstream: { count: 0 } }
+  - request: { method: GET, target: /custom, headers: [[User-Agent, facebookexternalhit/1.1]] }
+    expect: { response: { status: 200 }, upstream: { count: 1 } }
+  - request: { method: GET, target: /bots, headers: [[User-Agent, one], [User-Agent, two]] }
+    expect: { response: { status: 400, json: { message: Only one User-Agent header allowed } }, upstream: { count: 0 } }

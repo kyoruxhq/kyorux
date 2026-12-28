@@ -1,0 +1,59 @@
+_format_version: '3.0'
+plugins:
+- config:
+    aws_key: fixture-key
+    aws_region: us-east-1
+    aws_secret: fixture-secret
+    disable_https: true
+    function_name: compat-error
+    host: ${ECHO_HOST}
+    port: ${ECHO_PORT}
+    unhandled_status: 418
+  name: aws-lambda
+  route: legacy-arrays
+- config:
+    aws_key: fixture-key
+    aws_region: us-east-1
+    aws_secret: fixture-secret
+    disable_https: true
+    empty_arrays_mode: correct
+    function_name: compat-error
+    host: ${ECHO_HOST}
+    port: ${ECHO_PORT}
+  name: aws-lambda
+  route: correct-arrays
+- config:
+    aws_key: fixture-key
+    aws_region: us-east-1
+    aws_secret: fixture-secret
+    disable_https: true
+    function_name: compat-proxy
+    host: ${ECHO_HOST}
+    is_proxy_integration: true
+    port: ${ECHO_PORT}
+  name: aws-lambda
+  route: envelope
+- config:
+    aws_key: fixture-key
+    aws_region: us-east-1
+    aws_secret: fixture-secret
+    disable_https: true
+    function_name: compat-invalid
+    host: ${ECHO_HOST}
+    is_proxy_integration: true
+    port: ${ECHO_PORT}
+  name: aws-lambda
+  route: invalid-envelope
+routes:
+- name: legacy-arrays
+  paths:
+  - /legacy
+- name: correct-arrays
+  paths:
+  - /correct
+- name: envelope
+  paths:
+  - /proxy
+- name: invalid-envelope
+  paths:
+  - /invalid

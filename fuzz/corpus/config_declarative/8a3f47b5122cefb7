@@ -1,0 +1,22 @@
+_format_version: '3.0'
+plugins:
+- config:
+    aws_key: fixture-key
+    aws_region: us-east-1
+    aws_secret: fixture-secret
+    awsgateway_compatible: true
+    disable_https: true
+    empty_arrays_mode: correct
+    function_name: compat-echo
+    host: ${ECHO_HOST}
+    port: ${ECHO_PORT}
+  name: aws-lambda
+  route: gateway
+services:
+- name: unused
+  routes:
+  - name: gateway
+    paths:
+    - ~/v(?<version>\d+)
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/rewritten

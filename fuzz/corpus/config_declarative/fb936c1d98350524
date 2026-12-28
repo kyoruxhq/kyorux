@@ -1,0 +1,87 @@
+_format_version: '3.0'
+consumers:
+- keyauth_credentials:
+  - key: phase-key
+  username: serverless
+plugins:
+- config: {}
+  name: key-auth
+- config:
+    access:
+    - 'assert(kong.ctx.shared.phase == "rewrite")
+
+      assert(kong.ctx.plugin.phase == "rewrite")
+
+      assert(kong.client.get_consumer() == nil)
+
+      assert(kong.request.get_path() == "/test")
+
+      assert(ngx.var.request_method == "GET")
+
+      kong.service.request.set_header("X-Phase", "pre")
+
+      kong.ctx.shared.phase = "pre"
+
+      '
+    body_filter:
+    - 'local data = kong.response.get_raw_body()
+
+      if data then kong.response.set_raw_body("filtered") end
+
+      '
+    header_filter:
+    - 'assert(kong.service.response.get_status() == 200)
+
+      assert(kong.response.get_source() == "service")
+
+      assert(kong.ctx.shared.phase == "post")
+
+      kong.response.set_header("X-Phase", "pre")
+
+      kong.response.clear_header("Content-Length")
+
+      '
+    log:
+    - 'assert(kong.response.get_status() == 200)
+
+      kong.log.info("serverless corpus log")
+
+      '
+    rewrite:
+    - 'kong.ctx.shared.phase = "rewrite"
+
+      kong.ctx.plugin.phase = "rewrite"
+
+      '
+  name: pre-function
+services:
+- name: service
+  routes:
+  - name: routed
+    paths:
+    - /test
+    plugins:
+    - config:
+        access:
+        - 'assert(kong.ctx.plugin.phase == nil)
+
+          assert(kong.client.get_consumer().username == "serverless")
+
+          local phase = kong.request.get_header("X-Phase")
+
+          assert(phase == kong.ctx.shared.phase)
+
+          kong.service.request.set_header("X-Phase", phase .. "-post")
+
+          kong.ctx.shared.phase = "post"
+
+          '
+        header_filter:
+        - 'kong.response.set_header("X-Phase", kong.response.get_header("X-Phase")
+          .. "-post")
+
+          '
+        rewrite:
+        - error('scoped rewrite must not run')
+      name: post-function
+  url: http://${ECHO_HOST}:${ECHO_PORT}

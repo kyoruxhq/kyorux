@@ -1,0 +1,46 @@
+id: request-transformer-method-uri
+description: Rewrite a request method and path while forwarding its original query encoding and body.
+source:
+  path: spec/03-plugins/36-request-transformer/02-access_spec.lua
+  scenario: HTTP method and replace upstream path
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}/service
+      routes:
+        - name: incoming
+          paths: [/incoming]
+          methods: [POST]
+          protocols: [http]
+          plugins:
+            - name: request-transformer
+              config:
+                http_method: PUT
+                replace:
+                  uri: /v2/tést%2Fvalue
+steps:
+  - request:
+      method: POST
+      target: /incoming/child?encoded=%2f&value=hello+world&flag
+      headers: [[Content-Type, application/json]]
+      body: '{"payload":true}'
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        method: PUT
+        target: /v2/t%C3%A9st%2Fvalue?encoded=%2f&value=hello+world&flag
+        body: '{"payload":true}'
+        headers:
+          equals: {Content-Type: application/json}
+  - request:
+      method: POST
+      target: '/incoming/child?'
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        method: PUT
+        target: '/v2/t%C3%A9st%2Fvalue?'

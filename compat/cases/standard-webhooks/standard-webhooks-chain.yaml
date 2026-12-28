@@ -1,0 +1,43 @@
+id: standard-webhooks-chain
+description: Verify the payload after body key removal and a header-based body rewrite.
+source:
+  path: spec/03-plugins/44-standard-webhooks/02-integration_spec.lua
+  scenario: Verify the current payload after higher priority access plugins
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: bob
+      keyauth_credentials: [{key: kong}]
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+      plugins:
+        - name: key-auth
+          config: {key_in_body: true}
+        - name: request-transformer
+          config:
+            replace:
+              headers: ['X-Value:after']
+              body: ['foo:$(headers.x_value)']
+        - name: standard-webhooks
+          config: {secret_v1: client-secret}
+steps:
+  - request:
+      method: POST
+      target: /event
+      headers:
+        - [Content-Type, application/json]
+        - [X-Value, before]
+        - [webhook-id, event]
+        - [webhook-timestamp, '4102444800']
+        - [webhook-signature, 'v1,QiJUcAsBhjMmtkSS71clq7zXZ/jv2Hm44rBc+Hh9zLo=']
+      body: '{"apikey":"kong","foo":"original"}'
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        body: '{"foo":"after"}'
+        headers: {equals: {X-Consumer-Username: bob, X-Value: after, Content-Length: '15'}}

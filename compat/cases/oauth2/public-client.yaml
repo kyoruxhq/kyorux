@@ -1,0 +1,44 @@
+id: oauth2-public-client
+description: Reject the client credentials grant for a public client.
+source:
+  path: spec/03-plugins/25-oauth2/03-access_spec.lua
+  scenario: Reject the client credentials grant for a public client.
+requires: [http, router]
+kong_conf: |
+  trusted_ips = 0.0.0.0/0, ::/0
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: oauth
+          paths: [/protected]
+          plugins:
+            - name: oauth2
+              config:
+                provision_key: provision-fixture
+                enable_client_credentials: true
+                accept_http_if_already_terminated: true
+                realm: Fixture
+                auth_header_name: x-oauth
+  consumers:
+    - username: test
+      oauth2_credentials:
+        - name: Test Client
+          client_id: fixture
+          client_secret: fixture-secret
+        - name: Public
+          client_id: public-app
+          client_type: public
+steps:
+  - request:
+      method: POST
+      target: /protected/oauth2/token
+      headers: [[X-Forwarded-Proto, https], [Content-Type, application/x-www-form-urlencoded]]
+      body: grant_type=client_credentials&client_id=public-app
+    expect:
+      response:
+        status: 400
+        json: {error: unauthorized_client, error_description: Client credentials grant requires a confidential client}
+      upstream: {count: 0}

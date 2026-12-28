@@ -1,0 +1,138 @@
+id: aws-lambda-invocation
+description: Route to Lambda, merge or forward structured arguments, and set invocation and logging options.
+source:
+  path: spec/03-plugins/27-aws-lambda/99-access_spec.lua
+  scenario: Query, form, JSON, raw content, headers, Event and DryRun
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: unused
+      url: http://${ECHO_HOST}:${ECHO_PORT}/unused
+      routes:
+        - name: legacy
+          paths: [/legacy]
+        - name: forward
+          paths: [/forward]
+        - name: event
+          paths: [/event]
+        - name: dry-run
+          paths: [/dry-run]
+  plugins:
+    - name: aws-lambda
+      route: legacy
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: compat-echo
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+    - name: aws-lambda
+      route: forward
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: 'arn:aws:lambda:us-east-1:123456789012:function:compat-echo'
+        qualifier: live
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+        forward_request_method: true
+        forward_request_uri: true
+        forward_request_headers: true
+        forward_request_body: true
+    - name: aws-lambda
+      route: event
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: compat-echo
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+        invocation_type: Event
+        log_type: None
+    - name: aws-lambda
+      route: dry-run
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: compat-echo
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+        invocation_type: DryRun
+steps:
+  - request:
+      method: POST
+      target: /legacy?replace=query&flag&repeated=one&repeated=two
+      headers:
+        - [Content-Type, application/x-www-form-urlencoded]
+      body: replace=body&empty=
+    expect:
+      response:
+        status: 200
+        json: {replace: body, flag: true, repeated: [one, two], empty: ''}
+      upstream:
+        count: 1
+        method: POST
+        target: /2015-03-31/functions/compat-echo/invocations
+        headers:
+          equals:
+            x-amz-invocation-type: RequestResponse
+            x-amz-log-type: Tail
+  - request:
+      method: PATCH
+      target: /forward/raw?a=%2F&flag&x=1&x=2
+      headers:
+        - [Host, sample.test]
+        - [Content-Type, application/octet-stream]
+        - [X-Repeat, first]
+        - [X-Repeat, second]
+      body: opaque
+    expect:
+      response:
+        status: 200
+        json:
+          request_method: PATCH
+          request_uri: /forward/raw?a=%2F&flag&x=1&x=2
+          request_uri_args: {a: '/', flag: true, x: ['1', '2']}
+          request_headers: {host: sample.test, x-repeat: [first, second]}
+          request_body: b3BhcXVl
+          request_body_base64: true
+          request_body_args: {}
+      upstream:
+        count: 1
+        target: /2015-03-31/functions/arn:aws:lambda:us-east-1:123456789012:function:compat-echo/invocations?Qualifier=live
+  - request:
+      method: POST
+      target: /forward/json
+      headers:
+        - [Content-Type, application/json]
+      body: '{"payload":[1,2],"empty":[]}'
+    expect:
+      response:
+        status: 200
+        json:
+          request_body: '{"payload":[1,2],"empty":[]}'
+          request_body_args: {payload: [1, 2], empty: {}}
+      upstream: {count: 1}
+  - request: {method: GET, target: /event?x=1}
+    expect:
+      response: {status: 202, json: {x: '1'}}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-amz-invocation-type: Event, x-amz-log-type: None}
+  - request: {method: GET, target: /dry-run}
+    expect:
+      response: {status: 204, body: ''}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-amz-invocation-type: DryRun}

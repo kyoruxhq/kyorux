@@ -1,0 +1,34 @@
+id: local-with-redis-settings
+description: A local rate limiting policy accepts validated Redis settings and uses local counters.
+source:
+  path: spec/03-plugins/23-rate-limiting/01-schema_spec.lua
+  scenario: Validate the Redis fields separately from local policy selection.
+requires: [http, router, rate-limiting-local]
+step_interval_ms: 100
+config:
+  _format_version: '3.0'
+  services:
+    - name: service
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+          plugins:
+            - name: rate-limiting
+              config:
+                policy: local
+                minute: 1
+                redis: {host: unused-redis.example, port: 6380}
+            - name: response-ratelimiting
+              config:
+                policy: local
+                limits: {video: {minute: 5}}
+                redis_port: 6381
+steps:
+  - request: {method: GET, target: /}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {x-ratelimit-remaining-video: '5'}}}
+  - request: {method: GET, target: /}
+    expect:
+      response: {status: 429}
+      upstream: {count: 0}

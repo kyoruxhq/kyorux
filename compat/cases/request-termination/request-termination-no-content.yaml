@@ -1,0 +1,25 @@
+id: request-termination-no-content
+description: Return 204 without a body or Content-Length.
+source:
+  path: spec/03-plugins/14-request-termination/02-access_spec.lua
+  scenario: status code and message / returns 204 without content length header
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: termination
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: no-content
+          paths: [/]
+      plugins:
+        - name: request-termination
+          config: {status_code: 204}
+steps:
+  - request: {method: GET, target: /status/204}
+    expect:
+      response:
+        status: 204
+        body: ''
+        headers: {absent: [content-length, content-type]}
+      upstream: {count: 0}

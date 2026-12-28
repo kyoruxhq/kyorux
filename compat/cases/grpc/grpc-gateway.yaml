@@ -1,0 +1,58 @@
+id: grpc-gateway
+description: Annotated gRPC transcoding, additional binding and status
+source:
+  path: spec/03-plugins/28-grpc-gateway/01-proxy_spec.lua
+  scenario: Annotated gRPC transcoding, additional binding and status
+requires: [http, router]
+grpc: {}
+config:
+  _format_version: "3.0"
+  services:
+    - name: rpc
+      url: "grpc://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: rest
+          paths: [/v1]
+          plugins:
+            - name: grpc-gateway
+              config: {proto: "${PROTO_DIR}/echo.proto"}
+steps:
+  - request: {method: OPTIONS, target: /v1/echo}
+    expect:
+      response:
+        status: 200
+        body: OK
+        headers:
+          equals: {content-type: application/json, access-control-allow-origin: "*", access-control-allow-methods: "GET,POST,PATCH,DELETE", access-control-allow-headers: content-type}
+      upstream: {count: 0}
+  - request: {method: GET, target: "/v1/echo/hello?enabled=false&ignored=1"}
+    expect:
+      response:
+        status: 200
+        json: {greeting: hello, enabled: false}
+        headers: {equals: {content-type: application/json, access-control-allow-origin: "*"}}
+      upstream:
+        count: 1
+        method: POST
+        target: /compat.Echo/Echo
+        headers: {equals: {te: trailers, content-type: application/grpc}}
+  - request: {method: GET, target: "/v1/legacy/a/b?enabled=true"}
+    expect:
+      response: {status: 200, json: {greeting: a/b, enabled: true}}
+      upstream: {count: 1, method: POST, target: /compat.Echo/Echo}
+  - request:
+      method: POST
+      target: /v1/echo
+      headers: [[Content-Type, application/json]]
+      body: '{"greeting":"from REST","enabled":true}'
+    expect:
+      response: {status: 200, json: {greeting: from REST, enabled: true}}
+      upstream: {count: 1, method: POST, target: /compat.Echo/Submit}
+  - request: {method: GET, target: /v1/unsupported}
+    expect:
+      response: {status: 500, body: "", headers: {equals: {grpc-status: "12"}}}
+      upstream: {count: 1, method: POST, target: /compat.Echo/Unsupported}
+  - request: {method: GET, target: /v1/missing}
+    expect:
+      response: {status: 400, body: 'failed to transcode .proto file Unknown path "/v1/missing"'}
+      upstream: {count: 0}

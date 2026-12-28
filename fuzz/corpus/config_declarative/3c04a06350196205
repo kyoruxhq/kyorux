@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: rpc
+  routes:
+  - name: proxy
+    paths:
+    - /grpc
+    protocols:
+    - grpc
+    - grpcs
+  url: grpc://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,116 @@
+id: proxy-cache-admin
+description: Inspect and purge cached responses through both Admin paths.
+source:
+  path: spec/03-plugins/31-proxy-cache/03-api_spec.lua
+  scenario: Inspect and purge cached responses through both Admin paths.
+requires: [http, router]
+admin: true
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          id: 11111111-2222-4333-8444-555555555555
+          paths: [/]
+          strip_path: false
+          plugins:
+            - name: proxy-cache
+              id: 11111111-2222-4333-8444-555555555556
+              config: {strategy: memory}
+steps:
+  - proxy: true
+    request: &data {method: GET, target: /2015-03-31/functions/compat-echo/invocations, body: private}
+    expect: &miss
+      response:
+        status: 200
+        headers: {equals: {X-Cache-Status: Miss}, present: [X-Cache-Key]}
+      upstream: {count: 1}
+  - request: {method: GET, target: &scoped "/proxy-cache/11111111-2222-4333-8444-555555555556/caches/${X_CACHE_KEY}"}
+    expect: &entry
+      response:
+        status: 200
+        headers: {equals: {Content-Type: application/json; charset=utf-8, Access-Control-Allow-Origin: "*", Access-Control-Allow-Credentials: "true"}, present: [Content-Length]}
+        json:
+          status: 200
+          ttl: 300
+          body: private
+          body_len: 7
+          req_body: private
+          headers:
+            X-Cache-Key: ${X_CACHE_KEY}
+            X-Cache-Status: Miss
+            content-type: application/json
+            content-length: "7"
+            X-Function: lambda
+            connection: close
+      upstream: {count: 0}
+  - request: {method: GET, target: &key "/proxy-cache/${X_CACHE_KEY}"}
+    expect: *entry
+  - request: {method: GET, target: "/proxy-cache/11111111-2222-4333-8444-555555555555/caches/${X_CACHE_KEY}"}
+    expect: &missing
+      response: {status: 404, headers: {equals: {Content-Type: text/html; charset=UTF-8}}, body: "<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n</body>\r\n</html>\r\n"}
+      upstream: {count: 0}
+  - request: {method: DELETE, target: *scoped}
+    expect: &purged
+      response: {status: 204, body: "", headers: {absent: [Content-Type, Content-Length]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: *key}
+    expect: *missing
+  - request: {method: DELETE, target: *scoped}
+    expect: *missing
+  - proxy: true
+    request: *data
+    expect: *miss
+  - request: {method: DELETE, target: *key}
+    expect: *purged
+  - request: {method: DELETE, target: *key}
+    expect: *missing
+  - proxy: true
+    request: *data
+    expect: *miss
+  - proxy: true
+    request: &other {method: GET, target: /2015-03-31/functions/compat-echo/invocations?other, body: other}
+    expect: &other_miss
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}}}
+      upstream: {count: 1}
+  - request: {method: DELETE, target: /proxy-cache}
+    expect: *purged
+  - proxy: true
+    request: *data
+    expect: *miss
+  - proxy: true
+    request: *other
+    expect: *other_miss
+  - request: {method: GET, target: /proxy-cache}
+    expect:
+      response: {status: 405, json: {message: Method not allowed}, headers: {absent: [Allow]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /proxy-cache/bad/caches/x}
+    expect:
+      response:
+        status: 500
+        headers: {equals: {Content-Type: application/json}}
+        body: "[off] invalid primary key: '{id=\"expected a valid UUID\"}'"
+      upstream: {count: 0}
+  - request: {method: OPTIONS, target: /proxy-cache}
+    expect:
+      response:
+        status: 204
+        headers:
+          equals:
+            Allow: DELETE, OPTIONS
+            Access-Control-Allow-Methods: DELETE, OPTIONS
+            Access-Control-Allow-Headers: Content-Type
+      upstream: {count: 0}
+  - request: {method: OPTIONS, target: *key}
+    expect:
+      response:
+        status: 204
+        headers:
+          equals:
+            Allow: DELETE, GET, HEAD, OPTIONS
+            Access-Control-Allow-Methods: DELETE, GET, HEAD, OPTIONS
+            Access-Control-Allow-Headers: Content-Type
+      upstream: {count: 0}

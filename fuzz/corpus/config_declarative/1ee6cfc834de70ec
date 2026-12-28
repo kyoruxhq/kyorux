@@ -1,0 +1,26 @@
+_format_version: '3.0'
+consumers:
+- acls:
+  - group: staff
+  - group: blocked
+  keyauth_credentials:
+  - key: blocked-key
+  username: blocked
+- keyauth_credentials:
+  - key: ungrouped-key
+  username: ungrouped
+services:
+- name: echo
+  plugins:
+  - name: key-auth
+  - config:
+      allow: []
+      always_use_authenticated_groups: true
+      deny:
+      - suspended
+      - blocked
+    name: acl
+  routes:
+  - paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

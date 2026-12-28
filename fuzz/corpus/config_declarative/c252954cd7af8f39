@@ -1,0 +1,12 @@
+_format_version: '3.0'
+services:
+- name: versions
+  routes:
+  - headers:
+      Version:
+      - v1
+      - v2
+    name: versions
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/matched

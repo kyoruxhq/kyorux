@@ -1,0 +1,55 @@
+id: request-termination-body
+description: Return raw HTML or JSON bytes with the configured Content-Type if supplied.
+source:
+  path: spec/03-plugins/14-request-termination/02-access_spec.lua
+  scenario: status code and body / default status code and body, status code with default message, status code with custom message
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: termination
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: maintenance
+          paths: [/maintenance]
+          plugins:
+            - name: request-termination
+              config:
+                body: '<html><body><h1>Service is down for maintenance</h1></body></html>'
+        - name: legal
+          paths: [/legal]
+          plugins:
+            - name: request-termination
+              config:
+                status_code: 451
+                content_type: text/html
+                body: '<html><body><h1>Service is down due to content infringement</h1></body></html>'
+        - name: raw-json
+          paths: [/raw-json]
+          plugins:
+            - name: request-termination
+              config:
+                status_code: 503
+                body: '{"code": 1, "message": "Service unavailable"}'
+steps:
+  - request: {method: GET, target: /maintenance}
+    expect:
+      response:
+        status: 503
+        body: '<html><body><h1>Service is down for maintenance</h1></body></html>'
+        headers: {absent: [content-type]}
+      upstream: {count: 0}
+  - request: {method: GET, target: /legal}
+    expect:
+      response:
+        status: 451
+        body: '<html><body><h1>Service is down due to content infringement</h1></body></html>'
+        headers: {present: [content-type]}
+      upstream: {count: 0}
+  - request: {method: GET, target: /raw-json}
+    expect:
+      response:
+        status: 503
+        body: '{"code": 1, "message": "Service unavailable"}'
+        headers: {absent: [content-type]}
+      upstream: {count: 0}

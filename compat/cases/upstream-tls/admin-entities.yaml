@@ -1,0 +1,71 @@
+id: upstream-tls-admin-entities
+description: Read service CA lists and upstream client certificates with active TLS probe settings.
+source:
+  path: spec/02-integration/04-admin_api/06-certificates_routes_spec.lua
+  scenario: certificate and service references
+requires: [http, router]
+admin: true
+upstream_tls: {}
+config:
+  _format_version: '3.0'
+  ca_certificates:
+    - {id: 10000000-0000-4000-8000-000000000001, cert: '${TLS_CA}'}
+  certificates:
+    - {id: 10000000-0000-4000-8000-000000000003, cert: '${TLS_CLIENT_CERT}', key: '${TLS_CLIENT_KEY}'}
+  upstreams:
+    - name: pool.test
+      client_certificate: {id: 10000000-0000-4000-8000-000000000003}
+      healthchecks:
+        active:
+          type: https
+          https_sni: upstream.test
+          https_verify_certificate: false
+          headers: {x-probe: [ready]}
+  services:
+    - name: trusted
+      url: https://pool.test
+      tls_verify: true
+      tls_verify_depth: 2
+      ca_certificates: [10000000-0000-4000-8000-000000000001]
+      client_certificate: {id: 10000000-0000-4000-8000-000000000003}
+    - name: empty
+      url: https://pool.test
+      ca_certificates: []
+    - name: unset
+      url: https://pool.test
+steps:
+  - request: {method: GET, target: /services/trusted}
+    expect:
+      response:
+        status: 200
+        json:
+          ca_certificates: [10000000-0000-4000-8000-000000000001]
+          client_certificate: {id: 10000000-0000-4000-8000-000000000003}
+          tls_verify: true
+          tls_verify_depth: 2
+      upstream: {count: 0}
+  - request: {method: GET, target: /services/empty}
+    expect:
+      response: {status: 200, json: {ca_certificates: []}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /services/unset}
+    expect:
+      response: {status: 200, json: {ca_certificates: null}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /upstreams/pool.test}
+    expect:
+      response:
+        status: 200
+        json:
+          client_certificate: {id: 10000000-0000-4000-8000-000000000003}
+          healthchecks:
+            active: {type: https, https_sni: upstream.test, https_verify_certificate: false, headers: {x-probe: [ready]}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /schemas/services/validate
+      headers: [[Content-Type, application/json]]
+      body: '{"host":"pool.test","protocol":"https","ca_certificates":["10000000-0000-4000-8000-000000000001"],"tls_verify":true}'
+    expect:
+      response: {status: 200, json: {message: schema validation successful}}
+      upstream: {count: 0}

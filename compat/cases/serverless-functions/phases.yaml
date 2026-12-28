@@ -1,0 +1,78 @@
+id: serverless-functions-phases
+description: Run global rewrite and ordered access and response filters with request-local context.
+source:
+  path: spec/03-plugins/33-serverless-functions/04-phases_spec.lua
+  scenario: rewrite, access, header_filter, body_filter and log
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: serverless
+      keyauth_credentials:
+        - key: phase-key
+  plugins:
+    - name: key-auth
+      config: {}
+    - name: pre-function
+      config:
+        rewrite:
+          - |
+            kong.ctx.shared.phase = "rewrite"
+            kong.ctx.plugin.phase = "rewrite"
+        access:
+          - |
+            assert(kong.ctx.shared.phase == "rewrite")
+            assert(kong.ctx.plugin.phase == "rewrite")
+            assert(kong.client.get_consumer() == nil)
+            assert(kong.request.get_path() == "/test")
+            assert(ngx.var.request_method == "GET")
+            kong.service.request.set_header("X-Phase", "pre")
+            kong.ctx.shared.phase = "pre"
+        header_filter:
+          - |
+            assert(kong.service.response.get_status() == 200)
+            assert(kong.response.get_source() == "service")
+            assert(kong.ctx.shared.phase == "post")
+            kong.response.set_header("X-Phase", "pre")
+            kong.response.clear_header("Content-Length")
+        body_filter:
+          - |
+            local data = kong.response.get_raw_body()
+            if data then kong.response.set_raw_body("filtered") end
+        log:
+          - |
+            assert(kong.response.get_status() == 200)
+            kong.log.info("serverless corpus log")
+  services:
+    - name: service
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: routed
+          paths: [/test]
+          plugins:
+            - name: post-function
+              config:
+                rewrite: ["error('scoped rewrite must not run')"]
+                access:
+                  - |
+                    assert(kong.ctx.plugin.phase == nil)
+                    assert(kong.client.get_consumer().username == "serverless")
+                    local phase = kong.request.get_header("X-Phase")
+                    assert(phase == kong.ctx.shared.phase)
+                    kong.service.request.set_header("X-Phase", phase .. "-post")
+                    kong.ctx.shared.phase = "post"
+                header_filter:
+                  - |
+                    kong.response.set_header("X-Phase", kong.response.get_header("X-Phase") .. "-post")
+steps:
+  - request: {method: GET, target: /test, headers: [[apikey, phase-key]]}
+    expect:
+      response:
+        status: 200
+        body: filtered
+        headers:
+          equals: {x-phase: pre-post}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-phase: pre-post}

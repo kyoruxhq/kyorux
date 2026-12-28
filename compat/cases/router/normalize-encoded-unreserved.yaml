@@ -1,0 +1,31 @@
+id: normalize-encoded-unreserved
+description: Decode an encoded unreserved letter and strip the normalized matching prefix.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: proxies normalized URI to upstream with strip_path = true
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: normalize
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: normalize
+          protocols: [http]
+          paths: [/hello]
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /h%65llo/anything/a/../b
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /anything/b
+        headers:
+          equals:
+            x-forwarded-path: /h%65llo/anything/a/../b

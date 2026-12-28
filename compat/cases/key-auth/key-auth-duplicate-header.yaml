@@ -1,0 +1,57 @@
+id: key-auth-duplicate-header
+description: Reject repeated API-key headers with a duplicate-key error.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: key in headers / authenticates valid credentials (repeated header adaptation of handles duplicated key
+    in querystring)
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            key_names: [apikey]
+            key_in_query: true
+  consumers:
+    - username: bob
+      id: 11111111-1111-4111-8111-111111111111
+      keyauth_credentials:
+        - key: kong
+          id: 22222222-2222-4222-8222-222222222222
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [apikey, kong]
+        - [ApiKey, kong]
+    expect:
+      response:
+        status: 401
+        json: {message: Duplicate API key found}
+        headers:
+          equals:
+            www-authenticate: Key
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /request?apikey=kong
+      headers:
+        - [apikey, kong]
+        - [apikey, kong]
+    expect:
+      response:
+        status: 401
+        json: {message: Duplicate API key found}
+        headers:
+          equals:
+            www-authenticate: Key
+      upstream: {count: 0}

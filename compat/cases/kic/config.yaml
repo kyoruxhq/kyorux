@@ -1,0 +1,113 @@
+id: kic-dbless-config
+description: Apply DB-less updates with KIC's Admin API flags and keep serving the previous configuration after validation errors.
+source:
+  path: spec/02-integration/04-admin_api/15-off_spec.lua
+  scenario: DB-less imports, raw hash checking, and flattened entity validation errors
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  services:
+    - {name: seed, host: localhost}
+steps:
+  - request:
+      method: POST
+      target: /config?check_hash=1&flatten_errors=1
+      headers: [[Content-Type, application/json]]
+      body: &replacement '{"_format_version":"3.0","services":[{"id":"4e3cb785-a8d0-5866-aa05-117f7c64f24d","name":"next","host":"localhost"}]}'
+    expect:
+      response:
+        status: 201
+        json:
+          services:
+            4e3cb785-a8d0-5866-aa05-117f7c64f24d: {name: next, host: localhost}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?check_hash=1&flatten_errors=1
+      headers: [[Content-Type, application/json]]
+      body: *replacement
+    expect:
+      response: {status: 201}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?check_hash=1&flatten_errors=1
+      headers: [[Content-Type, application/yaml]]
+      body: *replacement
+    expect:
+      response: {status: 201}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, application/json]]
+      body: '{"check_hash":1,"flatten_errors":true,"config":"{\"_format_version\":\"3.0\",\"services\":[{\"id\":\"4e3cb785-a8d0-5866-aa05-117f7c64f24d\",\"name\":\"next\",\"host\":\"localhost\"}]}"}'
+    expect:
+      response: {status: 304, body: ''}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?check_hash=1&flatten_errors=1
+      headers: [[Content-Type, application/json]]
+      body: >-
+        {"_format_version":"3.0","services":[{"host":"localhost","name":"rejected","routes":[
+        {"id":"073fc413-1c03-50b4-8f44-43367c13daba","name":"inner","paths":[123],
+        "tags":["k8s-name:fixture","k8s-kind:Ingress"]}]}]}
+    expect:
+      response:
+        status: 400
+        json:
+          code: 14
+          name: invalid declarative configuration
+          fields: {}
+          message: 'declarative config is invalid: {}'
+          flattened_errors:
+            - entity_type: route
+              entity_id: 073fc413-1c03-50b4-8f44-43367c13daba
+              entity_name: inner
+              entity_tags: [k8s-name:fixture, k8s-kind:Ingress]
+              entity: {name: inner, paths: [123]}
+              errors:
+                - {type: field, field: paths.1, message: expected a string}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?flatten_errors=1
+      headers: [[Content-Type, application/json]]
+      body: '{"_format_version":"3.0","plugins":[{"name":"cors","tags":["k8s-name:fixture"],"config":{"origins":1}}]}'
+    expect:
+      response:
+        status: 400
+        json:
+          code: 14
+          fields: {}
+          flattened_errors:
+            - entity_type: plugin
+              entity_name: cors
+              entity_tags: [k8s-name:fixture]
+              errors:
+                - {type: field, field: config.origins, message: expected an array}
+      upstream: {count: 0}
+  - request: {method: GET, target: /services/next}
+    expect:
+      response: {status: 200, json: {name: next}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /services/seed}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?check_hash=1
+      headers: [[Content-Type, application/yaml]]
+      body: '{"_format_version":"3.0"}'
+    expect:
+      response: {status: 201, json: {}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /status}
+    expect:
+      response:
+        status: 200
+        json: {configuration_hash: "00000000000000000000000000000000"}
+      upstream: {count: 0}

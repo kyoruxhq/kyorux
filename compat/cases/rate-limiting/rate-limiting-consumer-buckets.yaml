@@ -1,0 +1,131 @@
+id: rate-limiting-consumer-buckets
+description: >-
+  Run key-auth before rate limiting. Two credentials for one consumer share a limit, and a second consumer
+  on the same IP has a separate limit.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: blocks if exceeding limit (multiple consumer)
+requires: [http, router, key-auth, rate-limiting-local]
+config:
+  _format_version: '3.0'
+  services:
+    - name: limited
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: limited
+          protocols: [http]
+          paths: [/test]
+          strip_path: true
+      plugins:
+        - name: rate-limiting
+          config:
+            policy: local
+            limit_by: consumer
+            day: 1
+        - name: key-auth
+          config:
+            hide_credentials: true
+  consumers:
+    - username: bob
+      id: 11111111-1111-4111-8111-111111111111
+      keyauth_credentials:
+        - key: kong
+          id: 22222222-2222-4222-8222-222222222222
+        - key: second-bob-key
+          id: 66666666-6666-4666-8666-666666666666
+    - username: alice
+      id: 44444444-4444-4444-8444-444444444444
+      keyauth_credentials:
+        - key: secret
+          id: 55555555-5555-4555-8555-555555555555
+# Allow the local counter increment timer to finish between requests.
+step_interval_ms: 100
+steps:
+  - request:
+      method: GET
+      target: /test
+      headers:
+        - [apikey, kong]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset]
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-username: bob
+            x-credential-identifier: 22222222-2222-4222-8222-222222222222
+          absent: [x-anonymous-consumer, apikey]
+  - request:
+      method: GET
+      target: /test
+      headers:
+        - [apikey, second-bob-key]
+    expect:
+      response:
+        status: 429
+        json: {message: API rate limit exceeded}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset, retry-after]
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /test
+      headers:
+        - [apikey, secret]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset]
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+        headers:
+          equals:
+            x-consumer-id: 44444444-4444-4444-8444-444444444444
+            x-consumer-username: alice
+            x-credential-identifier: 55555555-5555-4555-8555-555555555555
+          absent: [x-anonymous-consumer, apikey]
+  - request:
+      method: GET
+      target: /test
+      headers:
+        - [apikey, secret]
+    expect:
+      response:
+        status: 429
+        json: {message: API rate limit exceeded}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset, retry-after]
+      upstream: {count: 0}

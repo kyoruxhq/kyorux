@@ -1,0 +1,40 @@
+id: service-trailing-slash-keep
+description: Join a trailing-slash service path and a full request path using v0.
+source:
+  path: spec/fixtures/router_path_handling_tests.lua
+  scenario: service /service/, route /route/, strip_path false, v0
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: join
+      url: http://${ECHO_HOST}:${ECHO_PORT}/service/
+      routes:
+        - name: join
+          protocols: [http]
+          path_handling: v0
+          paths: [/route/]
+          strip_path: false
+steps:
+  - request:
+      method: GET
+      target: /route/
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /service/route/
+  - request:
+      method: GET
+      target: /route/req
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /service/route/req

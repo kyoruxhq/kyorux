@@ -1,0 +1,23 @@
+id: node-proxy-deny
+description: Server access rules stop a request before the upstream.
+source:
+  path: spec/01-unit/04-prefix_handler_spec.lua
+  scenario: nginx_proxy_deny all
+requires: [http, router]
+kong_conf: |
+  nginx_proxy_deny = all
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/echo]
+steps:
+  - request: {method: GET, target: /echo}
+    expect:
+      response:
+        status: 403
+        headers:
+          equals: {Content-Type: text/html; charset=UTF-8, Content-Length: '118'}
+      upstream: {count: 0}

@@ -1,0 +1,79 @@
+id: jwt-claims
+description: Return the registered claim errors before enforcing the maximum remaining lifetime.
+source:
+  path: spec/03-plugins/16-jwt/03-access_spec.lua
+  scenario: JWT private claims checks and maximum allowed expiration limit
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols:
+            - http
+          paths:
+            - /
+          strip_path: false
+      plugins:
+        - name: jwt
+          config:
+            claims_to_verify:
+              - exp
+              - nbf
+            maximum_expiration: 31536000
+  consumers:
+    - id: 11111111-1111-4111-8111-111111111111
+      username: alice
+      custom_id: external-alice
+      jwt_secrets:
+        - key: alice-issuer
+          secret: jwt-corpus-fixture
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIifQ.hVPndnmhFhN22Muhj-ui31irSYXZN823y1lYa3sWx0I]
+    expect:
+      response:
+        status: 401
+        json:
+          exp: must be a number
+          nbf: must be a number
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDAsIm5iZiI6NDEwMjQ0NDc5OX0.YFiquRy03TcYS-wIn1VWwn-uFM8tWQS4FF6MWzfj278]
+    expect:
+      response:
+        status: 401
+        json:
+          nbf: token not valid yet
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDAsIm5iZiI6MX0.HykxbF7Ip-DlUS4TE4DxU_pF813ASDZqOfxpwwcMehY]
+    expect:
+      response:
+        status: 401
+        json:
+          exp: exceeds maximum allowed expiration
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0

@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: profile
+  routes:
+  - name: profile
+    paths:
+    - ~/(users/)?1984/(?<subpath>profile)$
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}/matched

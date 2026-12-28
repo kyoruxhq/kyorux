@@ -1,0 +1,21 @@
+_format_version: '3.0'
+services:
+- name: rpc
+  routes:
+  - name: web
+    paths:
+    - /web
+    plugins:
+    - config:
+        allow_origin_header: https://app.example
+        pass_stripped_path: true
+        proto: ${PROTO_DIR}/echo.proto
+      name: grpc-web
+  - name: json
+    paths:
+    - /compat.Json
+    plugins:
+    - config:
+        proto: ${PROTO_DIR}/json.proto
+      name: grpc-web
+  url: grpc://${ECHO_HOST}:${ECHO_PORT}

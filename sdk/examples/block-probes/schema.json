@@ -1,0 +1,23 @@
+{
+  "name": "block-probes",
+  "fields": [
+    {
+      "config": {
+        "type": "record",
+        "fields": [
+          {
+            "paths": {
+              "type": "array",
+              "required": true,
+              "len_min": 1,
+              "elements": { "type": "string" }
+            }
+          },
+          { "block_seconds": { "type": "integer", "default": 86400, "between": [1, 2592000] } },
+          { "trusted": { "type": "array", "default": [], "elements": { "type": "string" } } },
+          { "log_only": { "type": "boolean", "default": false } }
+        ]
+      }
+    }
+  ]
+}

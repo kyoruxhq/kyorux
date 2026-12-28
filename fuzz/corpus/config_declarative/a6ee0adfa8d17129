@@ -1,0 +1,79 @@
+_format_version: '3.0'
+plugins:
+- config:
+    auth:
+      header_name: X-LLM-Key
+      header_value: upstream-fixture
+      param_location: query
+      param_name: api-key
+      param_value: example
+    model:
+      name: gpt-4
+      options:
+        max_tokens: 32
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/chat
+      provider: openai
+    response_streaming: deny
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: chat
+- config:
+    model:
+      name: gpt-4
+      options:
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/bad-request
+      provider: openai
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: provider-error
+- config:
+    model:
+      name: gpt-4
+      options:
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/bad-response
+      provider: openai
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: malformed
+- config:
+    model:
+      name: gpt-4
+      options:
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/stream
+      provider: openai
+    response_streaming: always
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: stream
+- config:
+    auth:
+      param_location: body
+      param_name: top_k
+      param_value: local-fixture
+    model:
+      name: fixture-$(headers.x-model)
+      options:
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/chat
+      provider: openai
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: body-auth
+services:
+- name: routed
+  routes:
+  - name: chat
+    paths:
+    - /chat
+  - name: provider-error
+    paths:
+    - /provider-error
+  - name: malformed
+    paths:
+    - /malformed
+  - name: stream
+    paths:
+    - /stream
+  - name: body-auth
+    paths:
+    - /body-auth
+  url: http://${ECHO_HOST}:${ECHO_PORT}/unused

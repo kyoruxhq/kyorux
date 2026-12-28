@@ -1,0 +1,43 @@
+_format_version: '3.0'
+consumers:
+- username: alice
+services:
+- name: web
+  plugins:
+  - config:
+      auth_methods:
+      - session
+      - authorization_code
+      client_id: gw
+      client_secret: secret
+      consumer_claim:
+      - sub
+      discovery_url: ${OIDC_PROVIDER}/browser
+      forward_access_token: Authorization
+      forward_id_token: X-ID
+      issuer: https://issuer.test
+      logout_path: /logout
+      post_logout_redirect_uri: https://app.test/out
+      redirect_uri: https://app.test/callback
+      refresh_tokens: false
+      required_scopes:
+      - read
+      revoke_tokens_on_logout: true
+      scopes:
+      - openid
+      - read
+      session_cookie_secure: false
+      session_secret: test only session secret 0123456789
+      ssl_verify: false
+      token_types:
+      - at+jwt
+      upstream_headers:
+      - claim: sub
+        header: X-Subject
+    name: kyorux-oidc
+  routes:
+  - name: app
+    paths:
+    - /
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

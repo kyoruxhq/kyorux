@@ -1,0 +1,22 @@
+id: expressions-v1-path
+description: The expressions router accepts v1 and joins the upstream path using v0.
+source:
+  path: spec/fixtures/router_path_handling_tests.lua
+  scenario: Use the v0 upstream URI setter for a configured v1 route.
+requires: [http, router]
+router_flavor: expressions
+config:
+  _format_version: '3.0'
+  services:
+    - name: service
+      url: http://${ECHO_HOST}:${ECHO_PORT}/base
+      routes:
+        - name: retain-v1
+          expression: 'http.path ^= "/prefix"'
+          strip_path: false
+          path_handling: v1
+steps:
+  - request: {method: GET, target: /prefix/rest}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /base/prefix/rest}

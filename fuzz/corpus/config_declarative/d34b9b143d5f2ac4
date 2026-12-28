@@ -1,0 +1,33 @@
+_format_version: '3.0'
+consumers:
+- username: alice
+services:
+- name: api
+  plugins:
+  - config:
+      audiences:
+      - api
+      consumer_claim:
+      - sub
+      discovery_url: ${OIDC_PROVIDER}/.well-known/openid-configuration
+      issuer: https://issuer.test
+      provider: keycloak
+      required_scopes:
+      - read
+      - write
+      run_on_preflight: false
+      ssl_verify: false
+      token_types:
+      - at+jwt
+      upstream_headers:
+      - claim: sub
+        header: X-Subject
+      - claim: groups
+        header: X-Roles
+    name: kyorux-oidc
+  routes:
+  - name: api
+    paths:
+    - /
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

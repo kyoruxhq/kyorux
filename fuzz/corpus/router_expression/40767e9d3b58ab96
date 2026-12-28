@@ -1,0 +1,1 @@
+http.host == "router.test" && net.dst.port == 12345 && net.protocol == "http" && http.path.segments.1_2 == "bar/baz" && http.path.segments.len == 3 && any(http.headers.x_mode) ~ r#"^(?P<mode>Quote[0-9])$"# && http.path ~ r#"^/foo/(?P<section>bar)"#

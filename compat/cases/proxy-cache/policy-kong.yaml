@@ -1,0 +1,61 @@
+id: proxy-cache-policy-kong
+description: Check Authorization, credentials and cookie replay under the kong profile.
+source:
+  path: spec/03-plugins/31-proxy-cache/06-identity_spec.lua
+  scenario: Check Authorization, credentials and cookie replay under the kong profile.
+requires: [http, router]
+profile: kong
+config:
+  _format_version: "3.0"
+  consumers:
+    - username: first
+      id: 11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+      keyauth_credentials: [{key: first-fixture, id: 11111111-cccc-4ccc-8ccc-cccccccccccc}, {key: other-key}]
+    - username: second
+      id: 22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+      keyauth_credentials: [{key: second-fixture, id: 22222222-cccc-4ccc-8ccc-cccccccccccc}]
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          id: 11111111-2222-4333-8444-555555555555
+          paths: [/]
+          strip_path: false
+          plugins:
+            - name: key-auth
+            - name: proxy-cache
+              config: {strategy: memory}
+steps:
+  - request: {method: GET, target: '/private', headers: [[apikey, first-fixture], [Authorization, Bearer sample]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: '/private', headers: [[apikey, first-fixture], [Authorization, Bearer sample]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Hit}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/cache-public', headers: [[apikey, first-fixture], [Authorization, Bearer sample]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: '/cache-public', headers: [[apikey, other-key], [Authorization, Bearer sample]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: '/cache-public', headers: [[apikey, first-fixture], [Authorization, Bearer sample]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Hit}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/cache-public', headers: [[apikey, first-fixture]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: '/cache-cookie', headers: [[apikey, first-fixture]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss}, present: [set-cookie]}}
+      upstream: {count: 1}
+  - request: {method: GET, target: '/cache-cookie', headers: [[apikey, first-fixture]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Hit}, absent: [set-cookie]}}
+      upstream: {count: 0}

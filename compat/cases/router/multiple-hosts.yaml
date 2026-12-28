@@ -1,0 +1,52 @@
+id: multiple-hosts
+description: Match either of the two hostnames on a single route.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: '[host + headers + uri + method] (host selector isolated)'
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: hosts
+      url: http://${ECHO_HOST}:${ECHO_PORT}/matched
+      routes:
+        - name: hosts
+          protocols: [http]
+          hosts: [domain-with-headers-1.org, domain-with-headers-2.org]
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, domain-with-headers-1.org]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, domain-with-headers-2.org]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, domain-with-headers-3.org]
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

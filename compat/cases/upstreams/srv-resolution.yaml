@@ -1,0 +1,59 @@
+id: srv-resolution
+description: Resolve SRV ports for service hosts and targets and select the upstream Host name.
+source:
+  path: spec/01-unit/09-balancer/01-generic_spec.lua
+  scenario: Use the selected SRV hostname when enabled and the configured target otherwise.
+requires: [http, router]
+kong_conf: |
+  dns_resolver = ${DNS_FIXTURE}
+  dns_order = LAST,SRV,A
+config:
+  _format_version: '3.0'
+  services:
+    - name: direct
+      host: srv-service.compat.test
+      port: 1
+      routes: [{paths: [/direct]}]
+    - name: configured
+      host: configured.pool
+      routes: [{paths: [/configured]}]
+    - name: selected
+      host: selected.pool
+      routes: [{paths: [/selected]}]
+    - name: override
+      host: override.pool
+      routes: [{paths: [/override]}]
+    - name: preserved
+      host: selected.pool
+      routes: [{paths: [/preserved], preserve_host: true}]
+  upstreams:
+    - name: configured.pool
+      targets: [{target: 'srv-target.compat.test:1'}]
+    - name: selected.pool
+      use_srv_name: true
+      targets: [{target: 'srv-target.compat.test:1'}]
+    - name: override.pool
+      use_srv_name: true
+      host_header: override.example
+      targets: [{target: 'srv-target.compat.test:1'}]
+steps:
+  - request: {method: GET, target: /configured}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {host: 'srv-target.compat.test:${ECHO_PORT}'}}}
+  - request: {method: GET, target: /direct}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {host: 'srv-service.compat.test:${ECHO_PORT}'}}}
+  - request: {method: GET, target: /selected}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {host: 'srv-endpoint.compat.test:${ECHO_PORT}'}}}
+  - request: {method: GET, target: /override}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {host: 'override.example:${ECHO_PORT}'}}}
+  - request: {method: GET, target: /preserved, headers: [[Host, preserved.example]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {host: preserved.example}}}

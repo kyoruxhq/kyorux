@@ -1,0 +1,32 @@
+id: no-match
+description: Return the default JSON error with a request ID when no route matches.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: responds 404 if no route matches
+requires: [http, router]
+normalize:
+  response_json: [/request_id]
+config:
+  _format_version: '3.0'
+  services:
+    - name: matched
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: matched
+          protocols: [http]
+          hosts: [matched.test]
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, inexistent.com]
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values, request_id: volatile}
+        headers:
+          equals:
+            content-type: application/json; charset=utf-8
+          present: [x-kong-request-id]
+      upstream: {count: 0}

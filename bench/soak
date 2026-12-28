@@ -1,0 +1,757 @@
+#!/usr/bin/env python3
+"""Exercise traditional, DB-less and hybrid nodes against disposable PostgreSQL."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from http.client import HTTPConnection, HTTPException, HTTPResponse
+import hashlib
+import ipaddress
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+from statistics import median
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+from run import (BENCH, BODY, ROOT, UPSTREAM_IMAGE, clean, container, docker,
+                 generate_config, positive, uses_keys)
+
+TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+RELEASE = TARGET / "release"
+AUX_CPUS = "4-5"
+LOOPBACK = "127.0.0.1:0"
+RECOVERY_SECONDS = 5
+
+
+def wait_until(check, seconds=15):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            if check():
+                return
+        except (OSError, HTTPException):
+            pass
+        time.sleep(0.05)
+    raise RuntimeError(f"timeout waiting for {check.__name__}")
+
+
+def request(address, path, method="GET", body=None, key=None):
+    conn = HTTPConnection(address, timeout=3)
+    try:
+        headers = {"Content-Type": "application/json"}
+        if key:
+            headers["apikey"] = key
+        conn.request(method, path, json.dumps(body) if body is not None else None, headers)
+        res = conn.getresponse()
+        return res.status, res.read().decode(), res.headers
+    finally:
+        conn.close()
+
+
+class Node:
+    def __init__(self, stack, output, postgres, password):
+        listeners = output / "listeners"
+        env = dict(os.environ, KONG_DATABASE="postgres", KONG_PG_HOST=postgres,
+                   KONG_PG_PASSWORD=password, KONG_PROXY_LISTEN=LOOPBACK,
+                   KONG_ADMIN_LISTEN=LOOPBACK, KONG_STATUS_LISTEN=LOOPBACK,
+                   KONG_PROXY_ACCESS_LOG="off", KONG_ADMIN_ACCESS_LOG="off",
+                   KONG_PREFIX=str(output), KONG_DB_UPDATE_FREQUENCY="1",
+                   KYORUX_TEST_LISTENERS_FILE=str(listeners))
+        command = ["taskset", "-c", "0-3", RELEASE / "kyorux"]
+        subprocess.run([*command, "migrations", "bootstrap", "--quiet"], env=env, check=True)
+        log = stack.enter_context((output / "gateway.log").open("w"))
+        proc = subprocess.Popen([*command, "serve", "--role", "traditional", "--threads", "4",
+                                 "--headers", "off"], env=env, stdout=log, stderr=subprocess.STDOUT)
+        stack.callback(proc.wait, 10)
+        stack.callback(proc.kill)
+        self.pid = proc.pid
+
+        def bound():
+            if proc.poll() is not None:
+                raise RuntimeError(f"gateway exited, see {output}")
+            return listeners.exists() and listeners.read_text().endswith("ready\n")
+
+        wait_until(bound)
+        addresses = dict(line.split() for line in listeners.read_text().splitlines()[:-1])
+        self.admin, self.proxy = addresses["admin"], addresses["proxy"]
+        wait_until(lambda: request(addresses["status"], "/status/ready")[0] == 200)
+
+    def write(self, path, body=None, method="POST"):
+        status, data, _ = request(self.admin, path, method, body)
+        if not 200 <= status < 300:
+            raise RuntimeError(f"{method} {path} returned {status} {data[:500]}")
+        return json.loads(data) if data else None
+
+    def seed(self, output, upstream):
+        routes, key, _ = generate_config(output, False)
+        self.url = f"http://{upstream}:8080"
+        self.write("/services", {"name": "mock", "url": self.url})
+        for row in json.loads((output / "kong.json").read_text())["consumers"]:
+            self.write("/consumers", {"username": row["username"]})
+            self.write(f"/consumers/{row['username']}/key-auth", row["keyauth_credentials"][0])
+        for route in routes:
+            path = route["paths"][0]
+            self.write("/services/mock/routes", {k: v for k, v in route.items() if k != "plugins"})
+            for plugin in route.get("plugins", []):
+                self.write(f"/routes/{route['name']}/plugins", plugin)
+            if uses_keys(route) and request(self.proxy, path)[0] != 401:
+                raise RuntimeError(f"missing auth challenge for {path}")
+            status, body, headers = request(self.proxy, path, key=key if uses_keys(route) else None)
+            if (status, body) != (200, BODY):
+                raise RuntimeError(f"invalid response from {path}: {status} {body}")
+            if path == "/full" and headers.get("x-ratelimit-limit-second") != "1000000":
+                raise RuntimeError("missing local quota header")
+        self.write("/routes", {"name": "marker", "paths": ["/marker"]})
+        plugin = self.write("/routes/marker/plugins", {
+            "name": "request-termination", "config": {"status_code": 200, "body": "seed"}})
+        self.marker = "/plugins/" + plugin["id"]
+
+    def propagate(self, value, peers=()):
+        start = time.monotonic()
+        self.write(self.marker, {"config": {"status_code": 200, "body": value}}, "PATCH")
+        ack = time.monotonic()
+        results = {}
+        for node in peers or [self]:
+            while True:
+                status, body, _ = request(node.proxy, "/marker")
+                if status != 200:
+                    raise RuntimeError(f"marker returned {status}")
+                if body == value:
+                    results[node] = {"admin_ms": (ack - start) * 1000,
+                                     "propagation_ms": (time.monotonic() - start) * 1000}
+                    break
+                if time.monotonic() - ack > 5:
+                    raise RuntimeError(f"marker {value} did not propagate")
+                time.sleep(0.005)
+        return results if peers else results[self]
+
+    def churn(self, n):
+        timings = []
+
+        def write(*args):
+            start = time.monotonic()
+            result = self.write(*args)
+            timings.append((time.monotonic() - start) * 1000)
+            return result
+
+        name = f"churn-{n}"
+        service, route, consumer = (f"/{kind}/{name}" for kind in ("services", "routes", "consumers"))
+        write("/services", {"name": name, "url": self.url})
+        write(service + "/routes", {"name": name, "paths": ["/" + name]})
+        write("/consumers", {"username": name})
+        keys = consumer + "/key-auth"
+        key = keys + "/" + write(keys, {"key": name})["id"]
+        plugin = "/plugins/" + write(route + "/plugins", {"name": "key-auth"})["id"]
+        write(service, {"path": "/patched"}, "PATCH")
+        write(route, {"paths": ["/changed"]}, "PATCH")
+        write(consumer, {"custom_id": name}, "PATCH")
+        write(key, {"key": name + "-changed"}, "PATCH")
+        write(plugin, {"config": {"hide_credentials": False}}, "PATCH")
+        if (request(self.proxy, "/changed", key=name + "-changed")[:2] != (200, BODY)
+                or request(self.proxy, "/changed", key=name)[0] != 401):
+            raise RuntimeError("changed route or credential did not propagate")
+        for path in (plugin, key, consumer, route, service):
+            write(path, None, "DELETE")
+        if request(self.proxy, "/changed")[0] != 404:
+            raise RuntimeError("deleted route is still visible")
+        return timings
+
+    def resources(self):
+        proc = Path("/proc") / str(self.pid)
+        status = dict(line.split(":", 1) for line in (proc / "status").read_text().splitlines())
+        sockets = set()
+        fds = list((proc / "fd").iterdir())
+        for fd in fds:
+            try:
+                link = os.readlink(fd)
+            except FileNotFoundError:
+                continue
+            if link.startswith("socket:["):
+                sockets.add(link[8:-1])
+        # A procfs table read can repeat rows as sockets change between pages.
+        established = set()
+        for table in ("tcp", "tcp6"):
+            for line in (proc / "net" / table).read_text().splitlines()[1:]:
+                cols = line.split()
+                if cols[3] == "01" and cols[9] in sockets:
+                    established.add(cols[9])
+        # The Linux binary uses mimalloc. [heap] only describes brk allocations.
+        return dict(rss_kib=int(status["VmRSS"].split()[0]), heap_kib=None,
+                    anon_kib=int(status["RssAnon"].split()[0]),
+                    threads=int(status["Threads"]), fds=len(fds), sockets=len(sockets),
+                    established=len(established))
+
+
+def address(name):
+    return docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+                  name).stdout.strip()
+
+
+def start(stack, output, extended=False):
+    network = output.name
+    docker("network", "create", "--internal", network)
+    stack.callback(docker, "network", "rm", network, check=False)
+    password = secrets.token_hex(16)
+    pg = stack.enter_context(container(
+        network + "-pg", network, AUX_CPUS, "-e", "POSTGRES_USER=kong",
+        "-e", f"POSTGRES_PASSWORD={password}", "postgres:16-alpine"))
+    if extended:
+        return start_cluster(stack, output, pg, password)
+    upstream = stack.enter_context(container(
+        network + "-nginx", network, AUX_CPUS, "--tmpfs", "/bench-logs",
+        "-v", f"{BENCH / 'upstream.conf'}:/etc/nginx/nginx.conf:ro", UPSTREAM_IMAGE))
+    wait_until(lambda: docker("exec", pg, "pg_isready", "-h", "127.0.0.1", "-U", "kong",
+                              check=False).returncode == 0)
+    node = Node(stack, output, address(pg), password)
+    node.seed(output, address(upstream))
+    return node, pg, upstream
+
+
+def calibrate(client):
+    def measure(*args):
+        return json.loads(subprocess.check_output([*client, "--seconds", "15", *args]))
+
+    closed = [measure() for _ in range(3)]
+    if not all(map(clean, closed)):
+        raise RuntimeError(f"capacity errors: {closed}")
+    ceiling = int(median(s["rps"] for s in closed))
+    print(f"Closed-loop median {ceiling} RPS", flush=True)
+    fixed = []
+    for percent in range(100, 49, -5):
+        rate = ceiling * percent // 100
+        sample = measure("--rate", str(rate))
+        fixed.append(sample)
+        print(f"Trial {rate} RPS, p99 {sample['p99_ms']} ms, {sample['errors']}", flush=True)
+        # Reject growing queues even if all responses arrived during drain.
+        if clean(sample) and sample["p99_ms"] < 50:
+            return dict(capacity=rate, closed=closed, fixed=fixed)
+    raise RuntimeError(f"no sustainable fixed rate: {fixed}")
+
+
+def restart(node, name, database, n):
+    begin = time.monotonic()
+    timestamp = time.time_ns() // 1000
+    docker("restart", "-t", "1", name)
+    retries = []
+
+    def recovered():
+        try:
+            if database:
+                node.propagate(f"recovery-{n}")
+            else:
+                status, body, _ = request(node.proxy, "/open")
+                if (status, body) != (200, BODY):
+                    raise RuntimeError(f"proxy returned {status}")
+            return True
+        except (RuntimeError, OSError, HTTPException) as exc:
+            retries.append(str(exc))
+            return False
+
+    wait_until(recovered)
+    return dict(kind="postgres" if database else "upstream", start_unix_us=timestamp,
+                recovery_s=time.monotonic() - begin, retries=retries)
+
+
+def within_restart(row):
+    # Exempt only errors observed inside the recovery budget. A single
+    # restart can occur in an interval, so both endpoints must be inside.
+    event = row.get("restart")
+    if event is None:
+        return False
+    start = event["start_unix_us"]
+    budget = min(RECOVERY_SECONDS, event["recovery_s"])
+    return (start <= row["first_error_unix_us"]
+            and row["last_error_unix_us"] <= start + budget * 1_000_000)
+
+
+def run(stack, output, minutes):
+    node, pg, upstream = start(stack, output)
+    client = [RELEASE / "kyorux-bench", "http://" + node.proxy, "--threads", "2",
+              "--mixed", "--keys", output / "keys.txt"]
+    calibration = calibrate(client)
+    calibration["minutes"] = minutes
+    calibration["sha256"] = {
+        name: hashlib.sha256((RELEASE / name).read_bytes()).hexdigest()
+        for name in ("kyorux", "kyorux-bench")
+    }
+    capacity = calibration["capacity"]
+    print(f"Capacity {capacity} RPS", flush=True)
+    (output / "calibration.json").write_text(json.dumps(calibration, indent=2))
+    load = subprocess.Popen([*client, "--seconds", str(minutes * 60), "--soak-capacity",
+                             str(capacity)], text=True, stdout=subprocess.PIPE)
+    stack.callback(load.wait, 10)
+    stack.callback(load.kill)
+    first = json.loads(load.stdout.readline())["start_unix_us"]
+    start_at = time.monotonic() + first / 1e6 - time.time()
+    failed = False
+    with (output / "samples.jsonl").open("x") as samples:
+        for i in range(minutes * 2):
+            def at(offset):
+                time.sleep(max(0, start_at + i * 30 + offset - time.monotonic()))
+
+            at(3)
+            row = node.propagate(str(i))
+            if i % 2 == 0:
+                row["crud_ms"] = node.churn(i)
+            if i % 30 == 14 or i % 120 == 64:
+                at(15)
+                database = i % 120 == 64
+                row["restart"] = restart(node, pg if database else upstream, database, i)
+            at(27)
+            row.update(node.resources())
+            row["sample_unix_us"] = time.time_ns() // 1000
+            row.update(json.loads(load.stdout.readline()))
+            if row["start_unix_us"] != first + i * 30_000_000:
+                raise RuntimeError("load interval mismatch")
+            row["burst"] = row["offered"] == capacity * 30
+            errors = sum(row["errors"].values())
+            if row["responses"] + errors != row["offered"]:
+                raise RuntimeError("missing arrivals")
+            row["unexpected_errors"] = bool(errors and not within_restart(row))
+            if row["unexpected_errors"] or row.get("restart", {}).get("recovery_s", 0) > RECOVERY_SECONDS:
+                failed = True
+            print(json.dumps(row), file=samples, flush=True)
+            print(f"{i+1}/{minutes*2} RSS {row['rss_kib']} KiB, p99 {row['p99_ms']} ms, "
+                  f"{errors} errors", flush=True)
+    if load.wait(timeout=10):
+        raise RuntimeError("load client failed")
+    if failed:
+        raise RuntimeError("unexpected errors or slow recovery, see samples.jsonl")
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return f"127.0.0.1:{sock.getsockname()[1]}"
+
+
+class Gateway(Node):
+    def __init__(self, stack, output, name, **settings):
+        self.name = name
+        self.prefix = output / name
+        self.prefix.mkdir()
+        self.proxy, self.admin, self.status = port(), port(), port()
+        self.command = ["taskset", "-c", "0-3", output / "kong"]
+        self.env = dict(os.environ, KONG_PREFIX=str(self.prefix), KONG_NGINX_DAEMON="off",
+                        KONG_NGINX_MAIN_WORKER_PROCESSES="2", KONG_PROXY_LISTEN=self.proxy,
+                        KONG_ADMIN_LISTEN=self.admin, KONG_STATUS_LISTEN=self.status,
+                        KONG_PROXY_ACCESS_LOG="off", KONG_ADMIN_ACCESS_LOG="off",
+                        KONG_STATUS_ACCESS_LOG="off", KONG_HEADERS="off",
+                        KONG_DB_UPDATE_FREQUENCY="1", KONG_PG_TIMEOUT="500",
+                        KONG_LOG_LEVEL="warn", KONG_PROXY_ERROR_LOG="/dev/stderr",
+                        KONG_ADMIN_ERROR_LOG="/dev/stderr", KONG_STATUS_ERROR_LOG="/dev/stderr",
+                        **settings)
+        self.log = stack.enter_context((self.prefix / "gateway.log").open("w"))
+        self.proc = None
+        stack.callback(self.stop)
+
+    def cli(self, *args):
+        subprocess.run([*self.command, *args], env=self.env, stdout=self.log,
+                       stderr=subprocess.STDOUT, check=True)
+
+    def launch(self, command="start"):
+        previous = self.proc
+        self.proc = subprocess.Popen([*self.command, command], env=self.env,
+                                     stdout=self.log, stderr=subprocess.STDOUT)
+        self.pid = self.proc.pid
+
+        def ready():
+            if self.proc.poll() is not None:
+                raise RuntimeError(f"{self.name} exited, see {self.prefix}/gateway.log")
+            return request(self.status, "/status/ready")[0] == 200
+
+        wait_until(ready, 30)
+        if previous:
+            previous.wait(5)
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+
+    def import_config(self, config):
+        file = self.prefix / "kong.json"
+        file.write_text(json.dumps(config))
+        self.cli("migrations", "bootstrap", "--quiet")
+        self.cli("config", "db_import", file)
+
+    def find_marker(self):
+        plugins = self.write("/routes/marker/plugins", method="GET")["data"]
+        self.marker = "/plugins/" + plugins[0]["id"]
+
+
+def start_cluster(stack, output, pg, password):
+    (output / "kong").symlink_to(RELEASE / "kyorux")
+    folder = output / "plugins"
+    folder.mkdir()
+    shutil.copy(TARGET / "header-auth.wasm", folder)
+    template = output / "error.txt"
+    template.write_text("soak: %s")
+    network = output.name
+    hybrid_pg = stack.enter_context(container(
+        network + "-hybrid-pg", network, AUX_CPUS, "-e", "POSTGRES_USER=kong",
+        "-e", f"POSTGRES_PASSWORD={password}", "postgres:16-alpine"))
+    for db in (pg, hybrid_pg):
+        wait_until(lambda: docker("exec", db, "pg_isready", "-h", "127.0.0.1", "-U", "kong",
+                                  check=False).returncode == 0)
+    upstream = network + "-nginx"
+    subnet = docker("network", "inspect", "-f", "{{(index .IPAM.Config 0).Subnet}}", network)
+    host = str(ipaddress.ip_network(subnet.stdout.strip())[10])
+    for name, cn in (("shared", "kong_clustering"), ("upstream", host)):
+        subprocess.run(["openssl", "req", "-new", "-nodes", "-newkey", "rsa:2048",
+                        "-subj", "/CN=" + cn, "-addext", "subjectAltName=IP:" + host,
+                        "-keyout", name + ".key", "-x509", "-days", "2", "-out", name + ".crt"],
+                       cwd=output, check=True, stderr=subprocess.PIPE)
+    nginx = (BENCH / "upstream.conf").read_text().replace("listen 8080 reuseport backlog=4096;", """
+    listen 8080 reuseport backlog=4096;
+    listen 8443 ssl;
+    ssl_certificate /etc/nginx/upstream.crt;
+    ssl_certificate_key /etc/nginx/upstream.key;
+    location = /source { return 200 $http_x_real_ip; }
+    location = /upload { proxy_pass http://127.0.0.1:8080/; }
+    """)
+    (output / "nginx.conf").write_text(nginx)
+    mounts = []
+    for file in ("nginx.conf", "upstream.crt", "upstream.key"):
+        mounts.extend(["-v", f"{output / file}:/etc/nginx/{file}:ro"])
+    stack.enter_context(container(upstream, network, AUX_CPUS, "--ip", host,
+                                  "--tmpfs", "/bench-logs", *mounts, UPSTREAM_IMAGE))
+    generate_config(output, False)
+    config = json.loads((output / "kong.json").read_text())
+    url = f"http://{host}:8080"
+    service = config["services"][0]
+    service["url"] = url
+    marker = {"name": "request-termination", "config": {"status_code": 200, "body": "seed"}}
+    config["routes"] = [{"name": "marker", "paths": ["/marker"], "plugins": [marker]}]
+    shared = dict(KONG_CLUSTER_CERT=str(output / "shared.crt"),
+                  KONG_CLUSTER_CERT_KEY=str(output / "shared.key"))
+    db = dict(KONG_DATABASE="postgres", KONG_PG_HOST=address(pg), KONG_PG_PASSWORD=password)
+    nodes = {}
+    for name in ("dbless", "cp", "dp", "a", "b"):
+        settings = db if name in ("a", "b") else {"KONG_DATABASE": "off"}
+        if name == "cp":
+            settings = dict(db, **shared, KONG_PG_HOST=address(hybrid_pg),
+                            KONG_ROLE="control_plane", KONG_CLUSTER_LISTEN=port())
+        if name == "dp":
+            settings = dict(settings, **shared, KONG_ROLE="data_plane",
+                            KONG_CLUSTER_CONTROL_PLANE=nodes["cp"].env["KONG_CLUSTER_LISTEN"])
+        node = nodes[name] = Gateway(stack, output, name, **settings)
+        node.url = url
+        if name == "cp":
+            node.env["KONG_PROXY_LISTEN"] = "off"
+            node.import_config(config)
+        if name == "dp":
+            node.env["KONG_ADMIN_LISTEN"] = "off"
+        if name == "dbless":
+            node.env["KONG_DECLARATIVE_CONFIG"] = str(node.prefix / "kong.json")
+            (node.prefix / "kong.json").write_text(json.dumps(config))
+        if name in ("a", "b"):
+            node.pp = port()
+            node.env.update(KONG_PROXY_LISTEN=f"{node.proxy} http2, {node.pp} proxy_protocol",
+                            KONG_TRUSTED_IPS="127.0.0.1/32", KONG_REAL_IP_HEADER="proxy_protocol",
+                            KONG_NGINX_PROXY_CLIENT_MAX_BODY_SIZE="1k",
+                            KONG_NGINX_PROXY_CLIENT_HEADER_TIMEOUT="1s",
+                            KONG_NGINX_PROXY_CLIENT_BODY_TIMEOUT="1s",
+                            KONG_ERROR_TEMPLATE_PLAIN=str(template), KONG_KYORUX_PLUGIN_DIR=str(folder))
+            if name == "a":
+                service["routes"].extend([
+                    {"name": path, "paths": ["/" + path], "strip_path": False}
+                    for path in ("source", "upload")])
+                for path, plugin in (("wasm", {"name": "header-auth", "config": {"keys": ["secret"]}}),
+                                     ("cluster", {"name": "rate-limiting", "config": {
+                                         "policy": "cluster", "minute": 1000000, "fault_tolerant": True}})):
+                    service["routes"].append({"name": path, "paths": ["/" + path], "plugins": [plugin]})
+                ca = "c57de1fb-5f27-4c64-8756-7a8d1d2345d9"
+                config["ca_certificates"] = [{"id": ca, "cert": (output / "upstream.crt").read_text()}]
+                config["services"].append({"name": "tls", "url": f"https://{host}:8443",
+                                           "tls_verify": True, "ca_certificates": [ca],
+                                           "routes": [{"name": "tls", "paths": ["/tls"]}]})
+                node.import_config(config)
+        node.launch()
+        if name in ("a", "cp"):
+            node.find_marker()
+    return nodes, pg, upstream
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def reload_config(node, n):
+    config = json.loads((node.prefix / "kong.json").read_text())
+    marker = config["routes"][0]["plugins"][0]["config"]
+    before = request(node.proxy, "/marker")[1]
+    marker["body"] = f"config-{n}"
+    bad = n % 10 == 0
+    if bad:
+        config["services"][0]["read_timeout"] = -1
+    start = time.monotonic()
+    status, _, _ = request(node.admin, "/config", "POST", config)
+    ack = time.monotonic()
+    expected = before if bad else marker["body"]
+    check(status == (400 if bad else 201), f"reload {n} returned {status}")
+    check(request(node.proxy, "/marker")[:2] == (200, expected), f"reload {n} lost revision")
+    check(request(node.proxy, "/open")[:2] == (200, BODY), f"reload {n} lost route")
+    return dict(reload=status, admin_ms=(ack-start)*1000,
+                propagation_ms=(time.monotonic()-start)*1000)
+
+
+def feature(node, kind):
+    if kind == "proxy":
+        host, port_str = node.pp.split(":")
+        with socket.create_connection((host, int(port_str)), 2) as sock:
+            sock.sendall(b"PROXY TCP4 192.0.2.10 127.0.0.1 1234 80\r\n"
+                         b"GET /source HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            response = HTTPResponse(sock)
+            response.begin()
+            check((response.status, response.read()) == (200, b"192.0.2.10"), "PROXY IP")
+    elif kind == "h2":
+        result = subprocess.check_output(["curl", "--noproxy", "*", "--http2-prior-knowledge",
+                                          "-sS", "--max-time", "2", "-w", "%{http_version}:%{http_code}",
+                                          *([f"http://{node.proxy}/tls"] * 16)])
+        check(result.decode() == (BODY + "2:200") * 16, "HTTP/2 TLS")
+    elif kind in ("accept", "reject"):
+        conn = HTTPConnection(node.proxy, timeout=2)
+        try:
+            conn.request("POST", "/upload", b"x" * (1024 if kind == "accept" else 1025),
+                         {"Accept": "text/plain"})
+            response = conn.getresponse()
+            body = response.read().decode()
+            if kind == "accept":
+                check((response.status, body) == (200, BODY), "body at limit")
+            else:
+                check(response.status == 413 and body.startswith("soak: "), f"size limit {response.status} {body}")
+        finally:
+            conn.close()
+    elif kind in ("header", "body"):
+        host, port_str = node.proxy.split(":")
+        with socket.create_connection((host, int(port_str)), 3) as sock:
+            sock.sendall(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n")
+            if kind == "body":
+                sock.sendall(b"\r\nx")
+            start = time.monotonic()
+            try:
+                reply = sock.recv(256)
+            except ConnectionResetError:
+                reply = b""
+            elapsed = time.monotonic() - start
+            check(0.85 <= elapsed <= 2 and (not reply or b" 408 " in reply),
+                  f"{kind} deadline {elapsed:.3f}s {reply!r}")
+    elif kind == "wasm":
+        check(request(node.proxy, "/wasm", key="secret")[:2] == (200, BODY), "wasm")
+        check(request(node.proxy, "/wasm")[0] == 401, "wasm challenge")
+    elif kind == "cluster":
+        status, body, headers = request(node.proxy, "/cluster")
+        check((status, body) == (200, BODY), f"cluster {status}")
+        return headers.get("x-ratelimit-remaining-minute")
+
+
+def schedule(minutes, rehearsal):
+    if rehearsal:
+        faults = [(2, "postgres", 10), (6, "cp", 30), (10, "postgres", 30),
+                  (14, "kong", 0), (18, "postgres", 60), (24, "cp", 30)]
+        faults.extend((i, "nginx", 0) for i in (4, 12, 22, 27))
+    else:
+        faults = [(i, "postgres", seconds) for i, seconds in ((64, 60), (304, 300), (544, 900))]
+        faults.extend((i, "cp", 600) for i in (164, 404, 644, 884))
+        faults.extend((i, "kong", 0) for i in range(104, minutes*2, 120))
+        faults.extend((i, "nginx", 0) for i in range(14, minutes*2, 30))
+    return sorted(f for f in faults if f[0]*30 + 15 + f[2] + 10 <= minutes*60)
+
+
+def fault(nodes, pg, upstream, kind, seconds, index, events):
+    a, b, cp, dp = (nodes[k] for k in ("a", "b", "cp", "dp"))
+    event = dict(kind=kind, index=index, start_unix_us=time.time_ns()//1000)
+    print(json.dumps(event), file=events, flush=True)
+    if kind == "postgres":
+        docker("pause", pg)
+    elif kind == "cp":
+        cp.stop()
+    event["offline_unix_us"] = time.time_ns()//1000
+    time.sleep(seconds)
+    start = time.monotonic()
+    event["end_unix_us"] = time.time_ns()//1000
+    if kind == "postgres":
+        docker("unpause", pg)
+    elif kind == "cp":
+        cp.launch()
+    elif kind == "kong":
+        b.launch("restart")
+    else:
+        docker("restart", "-t", "1", upstream)
+    retries = []
+
+    def recovered():
+        try:
+            if kind == "postgres":
+                a.propagate(f"pg-back-{index}", [a, b])
+                check(feature(a, "cluster") is not None, "cluster headers missing")
+            elif kind == "cp":
+                cp.propagate(f"cp-back-{index}", [dp])
+            else:
+                for node in ([b] if kind == "kong" else [a, b, dp, nodes["dbless"]]):
+                    check(request(node.proxy, "/open")[:2] == (200, BODY), "proxy recovery")
+            return True
+        except (RuntimeError, OSError, HTTPException) as exc:
+            retries.append(str(exc))
+            return False
+
+    wait_until(recovered, 30)
+    event.update(recovery_s=time.monotonic()-start, retries=retries,
+                 recovered_unix_us=time.time_ns()//1000)
+    print(json.dumps(event), file=events, flush=True)
+    return event
+
+
+def allowed(name, timestamp, events):
+    return any((e["kind"] == "nginx" or e["kind"] == "kong" and name == "b")
+               and e["start_unix_us"] <= timestamp <= min(e["recovered_unix_us"],
+                   e["end_unix_us"] + RECOVERY_SECONDS * 1000000) for e in events)
+
+
+def extended_run(stack, output, minutes, rehearsal):
+    nodes, pg, upstream = start(stack, output, True)
+    a, b, cp, dp, dbless = (nodes[k] for k in ("a", "b", "cp", "dp", "dbless"))
+    proxies = [a, b, dp, dbless]
+    for node in proxies:
+        check(request(node.proxy, "/open")[:2] == (200, BODY), node.name)
+        check(request(node.proxy, "/full")[0] == 401, node.name)
+    for kind in ("proxy", "accept", "reject", "h2", "wasm", "header", "body"):
+        feature(a, kind)
+    first = int(feature(a, "cluster"))
+    wait_until(lambda: int(feature(b, "cluster")) < first)
+    a.propagate("start", [a, b])
+    cp.propagate("start", [dp])
+    plan = schedule(minutes, rehearsal)
+    rates = {"a": 1500, "b": 1000, "dp": 750, "dbless": 750}
+    meta = dict(minutes=minutes, rehearsal=rehearsal, rates=rates, plan=plan,
+                sha256={name: hashlib.sha256((RELEASE / name).read_bytes()).hexdigest()
+                        for name in ("kyorux", "kyorux-bench")})
+    (output / "calibration.json").write_text(json.dumps(meta, indent=2))
+    samples = stack.enter_context((output / "samples.jsonl").open("x"))
+    events = stack.enter_context((output / "events.jsonl").open("x"))
+    pool = stack.enter_context(ThreadPoolExecutor(12))
+    loads, starts, faults = {}, {}, {}
+    for node in proxies:
+        client = ["taskset", "-c", AUX_CPUS, RELEASE / "kyorux-bench", "http://" + node.proxy, "--threads", "1",
+                  "--connections", "64", "--mixed", "--keys", output / "keys.txt",
+                  "--seconds", str(minutes*60), "--soak-capacity", str(rates[node.name])]
+        load = loads[node] = subprocess.Popen(client, text=True, stdout=subprocess.PIPE)
+        stack.callback(load.wait, 10)
+        stack.callback(load.kill)
+        starts[node] = json.loads(load.stdout.readline())["start_unix_us"]
+    start_at = time.monotonic() + min(starts.values())/1e6 - time.time()
+    for i in range(minutes*2):
+        def at(offset):
+            time.sleep(max(0, start_at + i*30 + offset - time.monotonic()))
+
+        rows = {node: dict(node=node.name, index=i) for node in nodes.values()}
+        jobs = {}
+        at(2)
+        busy = {kind for kind, task in faults.items() if not task.done()}
+        if "postgres" not in busy:
+            jobs["traditional"] = pool.submit(a.propagate, str(i), [a, b])
+            if i % 2 == 0:
+                jobs["traditional"].result()
+                jobs["crud"] = pool.submit(a.churn, i)
+        if "cp" not in busy:
+            jobs["hybrid"] = pool.submit(cp.propagate, str(i), [dp])
+        if rehearsal or i % 2 == 0:
+            jobs["reload"] = pool.submit(reload_config, dbless, i+1 if rehearsal else i//2+1)
+
+        for node in (a, b):
+            rows[node]["features"] = Counter()
+            rows[node]["probe_errors"] = []
+        slow = {k: pool.submit(feature, a, k) for k in ("header", "body")}
+        for step in range(25):
+            at(2+step)
+            for node, kind in [(a, k) for k in ("proxy", "accept", "reject", "wasm", "h2", "cluster")] + [(b, "cluster")]:
+                stamp = time.time_ns()//1000
+                try:
+                    value = feature(node, kind)
+                    rows[node]["features"][kind] += 1
+                    if kind == "cluster" and value is None:
+                        rows[node]["features"]["no_quota"] += 1
+                except (OSError, HTTPException, RuntimeError, subprocess.SubprocessError) as exc:
+                    rows[node]["probe_errors"].append([stamp, kind, str(exc)])
+            if step == 13:
+                for index, kind, seconds in plan:
+                    if index == i:
+                        faults[kind] = pool.submit(fault, nodes, pg, upstream, kind, seconds, i, events)
+        for kind, task in slow.items():
+            task.result()
+            rows[a]["features"][kind] += 1
+        for kind, task in jobs.items():
+            result = task.result()
+            if kind == "crud":
+                rows[a]["crud_ms"] = result
+            elif kind == "reload":
+                rows[dbless].update(result)
+            else:
+                for node, metrics in result.items():
+                    rows[node].update(metrics)
+                if kind == "hybrid":
+                    rows[cp].update(result[dp])
+        at(27)
+        for node, row in rows.items():
+            # The fault can start after busy was computed, and the CP then has no process.
+            if node != cp or all(faults[k].done() for k in faults if k == "cp"):
+                row.update(node.resources())
+                row["sample_unix_us"] = time.time_ns()//1000
+        for node, load in loads.items():
+            row = rows[node]
+            row.update(json.loads(load.stdout.readline()))
+            check(row["start_unix_us"] == starts[node]+i*30000000, "load interval mismatch")
+            row["burst"] = row["offered"] == rates[node.name]*30
+            errors = sum(row["errors"].values())
+            check(row["responses"]+errors == row["offered"], "missing arrivals")
+        complete = [task.result() for task in faults.values() if task.done()]
+        for node, row in rows.items():
+            bad = [error for error in row.get("probe_errors", []) if not allowed(node.name, error[0], complete)]
+            if node in loads and sum(row["errors"].values()):
+                for key in ("first_error_unix_us", "last_error_unix_us"):
+                    if not allowed(node.name, row[key], complete):
+                        bad.append(key)
+            row["unexpected_errors"] = bad
+            print(json.dumps(row), file=samples, flush=True)
+        print(f"{i+1}/{minutes*2} " + " ".join(
+            f"{n.name} {rows[n]['p99_ms']}ms {len(rows[n]['unexpected_errors'])} unexpected"
+            for n in proxies), flush=True)
+    for task in faults.values():
+        task.result()
+    for load in loads.values():
+        check(load.wait(10) == 0, "load client failed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--minutes", type=positive, default=480)
+    parser.add_argument("--extended", action="store_true")
+    parser.add_argument("--rehearsal", action="store_true")
+    args = parser.parse_args()
+    os.sched_setaffinity(0, set(range(6)) if args.extended or args.rehearsal else {4, 5})
+    output = TARGET / datetime.now(timezone.utc).strftime("soak-%Y%m%d-%H%M%S-%f")
+    output.mkdir()
+    print(output, flush=True)
+    with ExitStack() as stack:
+        if args.extended or args.rehearsal:
+            extended_run(stack, output, args.minutes, args.rehearsal)
+        else:
+            run(stack, output, args.minutes)
+
+
+if __name__ == "__main__":
+    main()

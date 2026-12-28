@@ -1,0 +1,41 @@
+id: upstream-cookie-affinity
+description: Issue a session cookie only when a cookie hash key is missing.
+source:
+  path: spec/02-integration/05-proxy/10-balancer/03-consistent-hashing_spec.lua
+  scenario: replies with Set-Cookie if cookie is not set
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  upstreams:
+    - name: affinity.pool.test
+      algorithm: consistent-hashing
+      hash_on: cookie
+      hash_on_cookie: session
+      hash_on_cookie_path: /proxy
+      targets:
+        - target: '${ECHO_HOST}:${ECHO_PORT}'
+  services:
+    - name: affinity
+      host: affinity.pool.test
+      routes:
+        - paths: [/proxy]
+steps:
+  - request: {method: GET, target: /proxy/check}
+    expect:
+      response:
+        status: 200
+        headers: {present: [Set-Cookie]}
+      upstream: {count: 1, target: /check}
+  - request:
+      method: GET
+      target: /proxy/check
+      headers: [[Cookie, session=existing]]
+    expect:
+      response:
+        status: 200
+        headers: {absent: [Set-Cookie]}
+      upstream:
+        count: 1
+        target: /check
+        headers:
+          equals: {Cookie: session=existing}

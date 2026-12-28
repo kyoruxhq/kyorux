@@ -1,0 +1,97 @@
+id: rate-limiting-local
+description: Allow three requests and reject the fourth with rate limit headers.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: blocks if exceeding limit (single ip), using a daily window
+requires: [http, router, rate-limiting-local]
+config:
+  _format_version: '3.0'
+  services:
+    - name: limited
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: limited
+          protocols: [http]
+          paths: [/test]
+          strip_path: true
+      plugins:
+        - name: rate-limiting
+          config:
+            policy: local
+            limit_by: ip
+            day: 3
+# The local policy increments its counters in a zero-delay OpenResty timer.
+step_interval_ms: 100
+steps:
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            ratelimit-limit: '3'
+            ratelimit-remaining: '2'
+            x-ratelimit-limit-day: '3'
+            x-ratelimit-remaining-day: '2'
+          present: [ratelimit-reset]
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            ratelimit-limit: '3'
+            ratelimit-remaining: '1'
+            x-ratelimit-limit-day: '3'
+            x-ratelimit-remaining-day: '1'
+          present: [ratelimit-reset]
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            ratelimit-limit: '3'
+            ratelimit-remaining: '0'
+            x-ratelimit-limit-day: '3'
+            x-ratelimit-remaining-day: '0'
+          present: [ratelimit-reset]
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 429
+        json: {message: API rate limit exceeded}
+        headers:
+          equals:
+            ratelimit-limit: '3'
+            ratelimit-remaining: '0'
+            x-ratelimit-limit-day: '3'
+            x-ratelimit-remaining-day: '0'
+          present: [ratelimit-reset, retry-after]
+      upstream: {count: 0}

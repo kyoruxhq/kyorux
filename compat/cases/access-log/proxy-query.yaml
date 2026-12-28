@@ -1,0 +1,30 @@
+id: access-log-proxy-query
+description: The Kyorux query setting restores the original request line and nginx escaping.
+source:
+  path: spec/02-integration/05-proxy/90-kyorux_access_log_spec.lua
+  scenario: restores Kong's request line in the proxy log
+requires: [http, router]
+kong_conf: |
+  proxy_access_log = logs/compat-access.log kong_log_format
+  kyorux_access_log_query = on
+access_log:
+  file: logs/compat-access.log
+  lines:
+    - '@client@ - - [@time@] "GET /logged/request?apikey=private-query HTTP/1.1" 204 0 "-" "quote\x22slash\x5C" kong_request_id: "@id@"'
+config:
+  _format_version: '3.0'
+  routes:
+  - name: logging
+    paths: [/logged]
+    plugins:
+    - name: request-termination
+      config: {status_code: 204}
+steps:
+- request:
+    method: GET
+    target: /logged/request?apikey=private-query
+    headers:
+    - [User-Agent, 'quote"slash\']
+  expect:
+    response: {status: 204}
+    upstream: {count: 0}

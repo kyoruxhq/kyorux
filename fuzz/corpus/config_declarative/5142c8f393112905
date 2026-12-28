@@ -1,0 +1,27 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - paths:
+    - /copy
+    plugins:
+    - config:
+        http_method: GET
+        replace:
+          body:
+          - name:updated
+      name: request-transformer
+    strip_path: false
+  - paths:
+    - /create
+    plugins:
+    - config:
+        add:
+          body:
+          - key:value
+          headers:
+          - Content-Type:application/json
+        http_method: POST
+      name: request-transformer
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

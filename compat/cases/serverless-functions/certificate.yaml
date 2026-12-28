@@ -1,0 +1,40 @@
+id: serverless-functions-certificate
+description: Run global TLS certificate functions and clear connection context before access.
+source:
+  path: spec/03-plugins/33-serverless-functions/04-phases_spec.lua
+  scenario: certificate and access phases on HTTPS
+requires: [http, router]
+grpc:
+  downstream: h2
+kong_conf: |
+  nginx_worker_processes = 1
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: pre-function
+      config:
+        certificate:
+          - |
+            assert(ngx.get_phase() == "ssl_cert")
+            ngx.ctx.certificate_called = true
+            kong.ctx.shared.certificate_called = true
+        access:
+          - |
+            assert(ngx.ctx.certificate_called == nil)
+            assert(kong.ctx.shared.certificate_called == nil)
+            return kong.response.exit(200, {phase = ngx.get_phase()})
+    - name: post-function
+      config:
+        certificate:
+          - |
+            assert(ngx.ctx.certificate_called)
+            assert(kong.ctx.shared.certificate_called)
+  routes:
+    - name: ssl
+      paths: [/ssl]
+      protocols: [https]
+steps:
+  - request: {method: GET, target: /ssl}
+    expect:
+      response: {status: 200, json: {phase: access}}
+      upstream: {count: 0}

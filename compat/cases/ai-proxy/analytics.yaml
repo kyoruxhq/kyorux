@@ -1,0 +1,68 @@
+id: ai-proxy-analytics
+description: Serialize the selected model, the response model and provider usage to an HTTP logger.
+source:
+  path: spec/03-plugins/38-ai-proxy/02-openai_integration_spec.lua
+  scenario: Logs tokens, configured model costs and actual response model
+requires: [http, router]
+step_interval_ms: 1400
+config:
+  _format_version: '3.0'
+  services:
+    - name: routed
+      url: http://${ECHO_HOST}:${ECHO_PORT}/unused
+      routes:
+        - {name: tracked, paths: [/tracked]}
+        - {name: check, paths: [/check]}
+  plugins:
+    - name: prometheus
+      config: {ai_metrics: true}
+    - name: ai-proxy
+      id: 6e7c40f6-ce96-48e4-a366-d109c169e444
+      route: tracked
+      config:
+        route_type: llm/v1/chat
+        logging: {log_statistics: true}
+        model:
+          provider: openai
+          name: gpt-3.5-turbo
+          options:
+            input_cost: 10
+            output_cost: 10
+            upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/chat
+    - name: http-log
+      route: tracked
+      config:
+        http_endpoint: http://${ECHO_HOST}:${ECHO_PORT}/collector
+        queue: {max_batch_size: 2, max_coalescing_delay: 0.3}
+    - name: request-termination
+      route: check
+      config: {status_code: 418, body: local}
+steps:
+  - request:
+      method: POST
+      target: /tracked
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"user","content":"What is 1 + 1?"}]}'
+    expect:
+      response: {status: 200, json: {object: chat.completion}}
+      upstream: {count: 1, method: POST, target: /compat-ai/chat}
+  - request: {method: GET, target: /check}
+    expect:
+      response: {status: 418, body: local}
+      upstream:
+        count: 1
+        method: POST
+        target: /collector
+        json:
+          - ai:
+              proxy:
+                meta:
+                  plugin_id: 6e7c40f6-ce96-48e4-a366-d109c169e444
+                  provider_name: openai
+                  request_model: gpt-3.5-turbo
+                  response_model: gpt-3.5-turbo-0613
+                usage:
+                  prompt_tokens: 25
+                  completion_tokens: 12
+                  total_tokens: 37
+                  cost: 0.00037

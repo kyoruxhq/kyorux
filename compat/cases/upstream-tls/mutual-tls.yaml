@@ -1,0 +1,64 @@
+id: upstream-mutual-tls
+description: Upstream client certificates authenticate to the server and service certificates take precedence.
+source:
+  path: spec/02-integration/05-proxy/18-upstream_tls_spec.lua
+  scenario: upstream mutual TLS
+requires: [http, router]
+upstream_tls: {require_client_certificate: true}
+config:
+  _format_version: '3.0'
+  ca_certificates:
+    - {id: 10000000-0000-4000-8000-000000000001, cert: '${TLS_CA}'}
+  certificates:
+    - {id: 10000000-0000-4000-8000-000000000003, cert: '${TLS_CLIENT_CERT}', key: '${TLS_CLIENT_KEY}'}
+    - {id: 10000000-0000-4000-8000-000000000004, cert: '${TLS_WRONG_CERT}', key: '${TLS_WRONG_KEY}'}
+  upstreams:
+    - name: pool.test
+      host_header: upstream.test
+      client_certificate: {id: 10000000-0000-4000-8000-000000000003}
+      targets:
+        - {target: '${ECHO_HOST}:${ECHO_PORT}'}
+  services:
+    - name: fallback
+      url: https://pool.test
+      tls_verify: true
+      ca_certificates: [10000000-0000-4000-8000-000000000001]
+      routes:
+        - {paths: [/fallback]}
+    - name: override
+      url: https://pool.test
+      tls_verify: true
+      ca_certificates: [10000000-0000-4000-8000-000000000001]
+      client_certificate: {id: 10000000-0000-4000-8000-000000000004}
+      routes:
+        - {paths: [/override]}
+    - name: direct
+      url: 'https://${ECHO_HOST}:${ECHO_PORT}'
+      tls_verify: true
+      ca_certificates: [10000000-0000-4000-8000-000000000001]
+      client_certificate: {id: 10000000-0000-4000-8000-000000000003}
+      routes:
+        - {paths: [/direct], preserve_host: true}
+    - name: missing
+      url: 'https://${ECHO_HOST}:${ECHO_PORT}'
+      tls_verify: true
+      ca_certificates: [10000000-0000-4000-8000-000000000001]
+      routes:
+        - {paths: [/missing], preserve_host: true}
+steps:
+  - request: {method: GET, target: /fallback}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}
+  - request: {method: GET, target: /override}
+    expect:
+      response: {status: 502}
+      upstream: {count: 0}
+  - request: {method: GET, target: /direct, headers: [[Host, upstream.test]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}
+  - request: {method: GET, target: /missing, headers: [[Host, upstream.test]]}
+    expect:
+      response: {status: 502}
+      upstream: {count: 0}

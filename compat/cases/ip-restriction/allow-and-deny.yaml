@@ -1,0 +1,38 @@
+id: ip-restriction-allow-and-deny
+description: Deny takes precedence over allow and an allow list rejects nonmembers.
+source:
+  path: spec/03-plugins/17-ip-restriction/02-access_spec.lua
+  scenario: deny takes precedence over an allowed CIDR range and custom status and message
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      host: "${ECHO_HOST}"
+      port: "${ECHO_PORT}"
+      routes:
+        - name: allowed
+          paths: [/allowed]
+          plugins:
+            - name: ip-restriction
+              config: { allow: [0.0.0.0/0, "::/0"], deny: [192.0.2.1, "2001:db8::/32"] }
+        - name: denied
+          paths: [/denied]
+          plugins:
+            - name: ip-restriction
+              config: { allow: [0.0.0.0/0, "::/0"], deny: [0.0.0.0/0, "::/0"] }
+        - name: allow-miss
+          paths: [/allow-miss]
+          plugins:
+            - name: ip-restriction
+              config:
+                allow: [192.0.2.1, "2001:db8::/32"]
+                status: 401
+                message: Client IP blocked
+steps:
+  - request: { method: GET, target: /allowed }
+    expect: { response: { status: 200 }, upstream: { count: 1 } }
+  - request: { method: GET, target: /denied }
+    expect: { response: { status: 403 }, upstream: { count: 0 } }
+  - request: { method: GET, target: /allow-miss, headers: [[X-Forwarded-For, 192.0.2.1]] }
+    expect: { response: { status: 401, json: { message: Client IP blocked } }, upstream: { count: 0 } }

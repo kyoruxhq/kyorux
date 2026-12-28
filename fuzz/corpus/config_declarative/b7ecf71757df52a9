@@ -1,0 +1,22 @@
+_format_version: '3.0'
+consumers:
+- oauth2_credentials:
+  - client_id: fixture
+    client_secret: fixture-secret
+    name: Test Client
+  username: test
+services:
+- name: echo
+  routes:
+  - name: oauth
+    paths:
+    - /protected
+    plugins:
+    - config:
+        accept_http_if_already_terminated: true
+        auth_header_name: x-oauth
+        enable_client_credentials: true
+        provision_key: provision-fixture
+        realm: Fixture
+      name: oauth2
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,69 @@
+id: azure-functions-forwarding
+description: Forward the incoming method, query and raw body to the configured path and pass through the response.
+source:
+  path: spec/03-plugins/35-azure-functions/01-access_spec.lua
+  scenario: Path, query, method, body, custom headers and function credentials
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  routes:
+    - name: azure
+      paths: [/azure]
+    - name: azure-no-key
+      paths: [/azure-no-key]
+  plugins:
+    - name: azure-functions
+      route: azure
+      config:
+        https: false
+        appname: ${ECHO_HOST_APP}
+        hostdomain: ${ECHO_HOST_DOMAIN}:${ECHO_PORT}
+        routeprefix: //compat-azure//
+        functionname: /forward/
+        apikey: fixture-key
+        clientid: fixture-client
+    - name: azure-functions
+      route: azure-no-key
+      config:
+        https: false
+        appname: ${ECHO_HOST_APP}
+        hostdomain: ${ECHO_HOST_DOMAIN}:${ECHO_PORT}
+        routeprefix: ///
+        functionname: /compat-azure/forward/
+steps:
+  - request:
+      method: PATCH
+      target: /azure/ignored?word=a+b
+      headers:
+        - [Content-Type, application/octet-stream]
+        - [X-Custom, one]
+        - [X-Custom, two]
+        - [X-Functions-Key, replace]
+        - [X-Functions-ClientId, replace]
+      body: test payload
+    expect:
+      response:
+        status: 207
+        body: test payload
+        headers:
+          equals: {x-function: azure, content-type: 'text/plain; charset=UTF-8', set-cookie: ['one=1', 'two=2']}
+      upstream:
+        count: 1
+        method: PATCH
+        target: /compat-azure/forward?word=a%20b
+        body: test payload
+        headers:
+          equals: {x-custom: [one, two], x-functions-key: fixture-key, x-functions-clientid: fixture-client}
+  - request:
+      method: POST
+      target: /azure-no-key
+      headers:
+        - [X-Functions-Key, strip]
+        - [X-Functions-ClientId, strip]
+    expect:
+      response: {status: 207, body: ''}
+      upstream:
+        count: 1
+        target: /compat-azure/forward
+        headers:
+          absent: [x-functions-key, x-functions-clientid]

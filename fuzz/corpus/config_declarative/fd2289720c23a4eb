@@ -1,0 +1,26 @@
+_format_version: '3.0'
+basicauth_credentials:
+- consumer: bob
+  password: secret
+  username: james
+consumers:
+- basicauth_credentials:
+  - password: password:123
+    tags:
+    - fixture
+    username: user321
+  custom_id: bob-external
+  username: bob
+services:
+- name: auth
+  plugins:
+  - config:
+      realm: test-realm
+    name: basic-auth
+  routes:
+  - name: auth
+    paths:
+    - /
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}

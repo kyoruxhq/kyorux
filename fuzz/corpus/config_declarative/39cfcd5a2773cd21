@@ -1,0 +1,18 @@
+_format_version: '3.0'
+plugins:
+- name: key-auth
+- config:
+    account_email: example@example.test
+    domains:
+    - acme.example.test
+    - '*.subdomain.acme.example.test'
+    - 10.42.0.42
+    enable_ipv4_common_name: false
+  name: acme
+services:
+- name: acme-upstream
+  routes:
+  - name: acme-route
+    paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

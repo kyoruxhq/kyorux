@@ -1,0 +1,168 @@
+id: jwt-sources
+description: Read query parameters, cookies and the first custom header, deduplicating identical tokens.
+source:
+  path: spec/03-plugins/16-jwt/03-access_spec.lua
+  scenario: Cookie, URL parameters, duplicated headers and multiple different tokens
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols:
+            - http
+          paths:
+            - /
+          strip_path: false
+      plugins:
+        - name: jwt
+          config:
+            uri_param_names:
+              - jwt
+              - token
+            cookie_names:
+              - session
+              - other
+            header_names:
+              - x-token
+              - authorization
+            key_claim_name: kid
+            realm: jwt-api
+  consumers:
+    - id: 11111111-1111-4111-8111-111111111111
+      username: alice
+      custom_id: external-alice
+      jwt_secrets:
+        - key: alice-issuer
+          secret: jwt-corpus-fixture
+steps:
+  - request:
+      method: GET
+      target: /request
+    expect:
+      response:
+        status: 401
+        json:
+          message: Unauthorized
+        headers:
+          equals:
+            www-authenticate: Bearer realm="jwt-api"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request?jwt
+    expect:
+      response:
+        status: 401
+        json:
+          message: Unrecognizable token
+        headers:
+          equals:
+            www-authenticate: Bearer realm="jwt-api", error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request?jwt=eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc
+      headers:
+        - [Authorization, Bearer bad.token.value]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Multiple tokens provided
+        headers:
+          equals:
+            www-authenticate: Bearer realm="jwt-api", error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request?jwt=eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc&jwt=bad.token.value
+    expect:
+      response:
+        status: 401
+        json:
+          message: Multiple tokens provided
+        headers:
+          equals:
+            www-authenticate: Bearer realm="jwt-api", error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [X-Token, bearer eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc]
+        - [X-Token, Bearer bad.token.value]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-custom-id: external-alice
+            x-consumer-username: alice
+            x-credential-identifier: alice-issuer
+          absent:
+            - x-anonymous-consumer
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Cookie, lang=en; SESSION = eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc; other=]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-custom-id: external-alice
+            x-consumer-username: alice
+            x-credential-identifier: alice-issuer
+          absent:
+            - x-anonymous-consumer
+  - request:
+      method: GET
+      target: /request?jwt=eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc&token=eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc
+      headers:
+        - [Cookie, session=eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc]
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request?jwt=eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc&token=eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJleHAiOjQxMDI0NDQ4MDB9.LHbKu0gCmSm1sAeT76mqnh6d5CnnxjNL9j9Tn2KsXHc
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-custom-id: external-alice
+            x-consumer-username: alice
+            x-credential-identifier: alice-issuer
+          absent:
+            - x-anonymous-consumer
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiIsImtpZCI6ImFsaWNlLWlzc3VlciJ9.eyJraWQiOiJ1bmtub3duIiwiZXhwIjo0MTAyNDQ0ODAwfQ.Z0q3btnFfNWjyi-NhaSjGH6PIQUL1YbMe9s_pnHjknY]
+    expect:
+      response:
+        status: 401
+        json:
+          message: No credentials found for given 'kid'
+        headers:
+          equals:
+            www-authenticate: Bearer realm="jwt-api", error="invalid_token"
+      upstream:
+        count: 0

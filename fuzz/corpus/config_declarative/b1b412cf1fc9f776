@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: agent
+  routes:
+  - headers:
+      user-agent:
+      - ~*windows|linux|os\s+x\s*[\d\._]+|solaris|bsd
+    name: agent
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/matched

@@ -1,0 +1,408 @@
+id: admin-health
+description: Read upstream health and change the live healthchecker state.
+source:
+  path: spec/02-integration/04-admin_api/08-targets_routes_spec.lua
+  scenario: Read upstream health and change the live healthchecker state.
+requires: [http, router]
+admin: true
+step_interval_ms: 400
+config:
+  _format_version: '3.0'
+  upstreams:
+  - id: 00000000-0000-4000-8000-000000000014
+    name: pool
+    healthchecks:
+      passive:
+        unhealthy:
+          tcp_failures: 1
+    targets:
+    - id: 00000000-0000-4000-8000-000000000015
+      target: 127.0.0.1:8000
+      created_at: 1700000000
+    - id: 00000000-0000-4000-8000-000000000016
+      target: 127.0.0.1:8001
+      weight: 0
+      created_at: 1700000001
+steps:
+- request:
+    method: GET
+    target: /upstreams/pool
+  expect:
+    response:
+      status: 200
+      json:
+        hash_fallback: none
+        hash_fallback_header: null
+        hash_fallback_query_arg: null
+        hash_fallback_uri_capture: null
+        healthchecks:
+          threshold: 0
+          passive:
+            healthy:
+              successes: 0
+              http_statuses:
+              - 200
+              - 201
+              - 202
+              - 203
+              - 204
+              - 205
+              - 206
+              - 207
+              - 208
+              - 226
+              - 300
+              - 301
+              - 302
+              - 303
+              - 304
+              - 305
+              - 306
+              - 307
+              - 308
+            unhealthy:
+              http_failures: 0
+              http_statuses:
+              - 429
+              - 500
+              - 503
+              tcp_failures: 1
+              timeouts: 0
+            type: http
+          active:
+            https_verify_certificate: true
+            type: http
+            healthy:
+              interval: 0
+              successes: 0
+              http_statuses:
+              - 200
+              - 302
+            unhealthy:
+              http_failures: 0
+              interval: 0
+              http_statuses:
+              - 429
+              - 404
+              - 500
+              - 501
+              - 502
+              - 503
+              - 504
+              - 505
+              tcp_failures: 0
+              timeouts: 0
+            concurrency: 10
+            timeout: 1
+            headers: null
+            http_path: /
+            https_sni: null
+        name: pool
+        hash_on: none
+        hash_on_header: null
+        client_certificate: null
+        hash_on_query_arg: null
+        created_at: 1797134998
+        hash_on_uri_capture: null
+        id: 00000000-0000-4000-8000-000000000014
+        updated_at: 1797134998
+        slots: 10000
+        algorithm: round-robin
+        hash_on_cookie: null
+        hash_on_cookie_path: /
+        host_header: null
+        use_srv_name: false
+        tags: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /upstreams/pool/targets?balancer_health=1
+  expect:
+    response:
+      status: 200
+      json:
+        data:
+        - created_at: 1700000001
+          updated_at: 1797134998.383
+          upstream:
+            id: 00000000-0000-4000-8000-000000000014
+          id: 00000000-0000-4000-8000-000000000016
+          weight: 0
+          target: 127.0.0.1:8001
+          tags: null
+        - created_at: 1700000000
+          updated_at: 1797134998.383
+          upstream:
+            id: 00000000-0000-4000-8000-000000000014
+          id: 00000000-0000-4000-8000-000000000015
+          weight: 100
+          target: 127.0.0.1:8000
+          tags: null
+        next: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /upstreams/pool/targets/all?size=1
+  expect:
+    response:
+      status: 200
+      json:
+        offset: dGFyZ2V0c3wwZGM2ZjQ1Yi04ZjhkLTQwZDItYTUwNC00NzM1NDRlZTE5MGJ8dXBzdHJlYW18MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDE0fDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxNQA
+        data:
+        - created_at: 1700000000
+          updated_at: 1797134998.383
+          upstream:
+            id: 00000000-0000-4000-8000-000000000014
+          id: 00000000-0000-4000-8000-000000000015
+          weight: 100
+          target: 127.0.0.1:8000
+          tags: null
+        next: /upstreams/pool/targets/all?offset=dGFyZ2V0c3wwZGM2ZjQ1Yi04ZjhkLTQwZDItYTUwNC00NzM1NDRlZTE5MGJ8dXBzdHJlYW18MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDE0fDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAxNQA
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /upstreams/pool/targets/127.0.0.1:8000
+  expect:
+    response:
+      status: 200
+      json:
+        created_at: 1700000000
+        updated_at: 1797134998.383
+        upstream:
+          id: 00000000-0000-4000-8000-000000000014
+        id: 00000000-0000-4000-8000-000000000015
+        weight: 100
+        target: 127.0.0.1:8000
+        tags: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /upstreams/pool/health
+  expect:
+    response:
+      status: 200
+      json:
+        node_id: aacd2d68-6ed3-4856-958a-94fe4f525399
+        data:
+        - created_at: 1700000001
+          updated_at: 1797134998.383
+          health: HEALTHCHECKS_OFF
+          upstream:
+            id: 00000000-0000-4000-8000-000000000014
+          data:
+            host: 127.0.0.1
+            addresses:
+            - health: HEALTHCHECKS_OFF
+              ip: 127.0.0.1
+              port: 8001
+              weight: 0
+            nodeWeight: 0
+            weight:
+              unavailable: 0
+              total: 0
+              available: 0
+            port: 8001
+            dns: A
+          id: 00000000-0000-4000-8000-000000000016
+          weight: 0
+          target: 127.0.0.1:8001
+          tags: null
+        - created_at: 1700000000
+          updated_at: 1797134998.383
+          health: HEALTHY
+          upstream:
+            id: 00000000-0000-4000-8000-000000000014
+          data:
+            host: 127.0.0.1
+            addresses:
+            - health: HEALTHY
+              ip: 127.0.0.1
+              port: 8000
+              weight: 100
+            nodeWeight: 100
+            weight:
+              unavailable: 0
+              total: 100
+              available: 100
+            port: 8000
+            dns: A
+          id: 00000000-0000-4000-8000-000000000015
+          weight: 100
+          target: 127.0.0.1:8000
+          tags: null
+        next: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /upstreams/pool/health?size=1
+  expect:
+    response:
+      status: 200
+      json:
+        node_id: aacd2d68-6ed3-4856-958a-94fe4f525399
+        offset: '1'
+        data:
+        - created_at: 1700000001
+          updated_at: 1797134998.383
+          health: HEALTHCHECKS_OFF
+          upstream:
+            id: 00000000-0000-4000-8000-000000000014
+          data:
+            host: 127.0.0.1
+            addresses:
+            - health: HEALTHCHECKS_OFF
+              ip: 127.0.0.1
+              port: 8001
+              weight: 0
+            nodeWeight: 0
+            weight:
+              unavailable: 0
+              total: 0
+              available: 0
+            port: 8001
+            dns: A
+          id: 00000000-0000-4000-8000-000000000016
+          weight: 0
+          target: 127.0.0.1:8001
+          tags: null
+        next: /upstreams/pool/health?offset=1
+    upstream:
+      count: 0
+- request:
+    method: PUT
+    target: /upstreams/pool/targets/127.0.0.1:8000/unhealthy
+  expect:
+    response:
+      status: 204
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /upstreams/pool/health
+  expect:
+    response:
+      status: 200
+      json:
+        node_id: aacd2d68-6ed3-4856-958a-94fe4f525399
+        data:
+        - created_at: 1700000001
+          updated_at: 1797134998.383
+          health: HEALTHCHECKS_OFF
+          upstream:
+            id: 00000000-0000-4000-8000-000000000014
+          data:
+            host: 127.0.0.1
+            addresses:
+            - health: HEALTHCHECKS_OFF
+              ip: 127.0.0.1
+              port: 8001
+              weight: 0
+            nodeWeight: 0
+            weight:
+              unavailable: 0
+              total: 0
+              available: 0
+            port: 8001
+            dns: A
+          id: 00000000-0000-4000-8000-000000000016
+          weight: 0
+          target: 127.0.0.1:8001
+          tags: null
+        - created_at: 1700000000
+          updated_at: 1797134998.383
+          health: UNHEALTHY
+          upstream:
+            id: 00000000-0000-4000-8000-000000000014
+          data:
+            host: 127.0.0.1
+            addresses:
+            - health: UNHEALTHY
+              ip: 127.0.0.1
+              port: 8000
+              weight: 100
+            nodeWeight: 100
+            weight:
+              unavailable: 100
+              total: 100
+              available: 0
+            port: 8000
+            dns: A
+          id: 00000000-0000-4000-8000-000000000015
+          weight: 100
+          target: 127.0.0.1:8000
+          tags: null
+        next: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /upstreams/pool/health?balancer_health=1
+  expect:
+    response:
+      status: 200
+      json:
+        node_id: aacd2d68-6ed3-4856-958a-94fe4f525399
+        data:
+          details:
+            healthy: false
+            hosts:
+            - host: 127.0.0.1
+              addresses:
+              - healthy: false
+                ip: 127.0.0.1
+                weight: 100
+                port: 8000
+              nodeWeight: 100
+              weight:
+                unavailable: 100
+                total: 100
+                available: 0
+              port: 8000
+              dns: A
+            - host: 127.0.0.1
+              addresses:
+              - healthy: true
+                ip: 127.0.0.1
+                weight: 0
+                port: 8001
+              nodeWeight: 0
+              weight:
+                unavailable: 0
+                total: 0
+                available: 0
+              port: 8001
+              dns: A
+            weight:
+              unavailable: 100
+              total: 100
+              available: 0
+          id: 00000000-0000-4000-8000-000000000014
+          health: UNHEALTHY
+          balancer_health: UNHEALTHY
+        next: null
+    upstream:
+      count: 0
+- request:
+    method: PUT
+    target: /upstreams/pool/targets/127.0.0.1:8000/127.0.0.1:8000/healthy
+  expect:
+    response:
+      status: 204
+    upstream:
+      count: 0
+normalize:
+  response_json:
+  - /created_at
+  - /data/0/created_at
+  - /data/0/updated_at
+  - /data/1/created_at
+  - /data/1/updated_at
+  - /data/2/created_at
+  - /data/2/updated_at
+  - /node_id
+  - /updated_at

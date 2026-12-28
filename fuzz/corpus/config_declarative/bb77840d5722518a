@@ -1,0 +1,9 @@
+_format_version: '3.0'
+services:
+- name: datagram-echo
+  routes:
+  - expression: net.protocol == "udp" && net.dst.port == ${STREAM_PORT}
+    name: udp-ingress
+    protocols:
+    - udp
+  url: udp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}

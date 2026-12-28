@@ -1,0 +1,30 @@
+id: compatible-regex-priority
+description: A higher regex priority wins even if a literal path is longer.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: both regex and prefix with regex_priority
+requires: [http, router]
+router_flavor: traditional_compatible
+config:
+  _format_version: '3.0'
+  services:
+    - name: literal
+      url: http://${ECHO_HOST}:${ECHO_PORT}/literal
+      routes:
+        - name: literal
+          paths: [/users/1234/profile]
+          regex_priority: 200
+    - name: regex
+      url: http://${ECHO_HOST}:${ECHO_PORT}/regex
+      routes:
+        - name: high
+          paths: ['~/users/[0-9]+']
+          regex_priority: 10
+        - name: low
+          paths: ['~/users/[0-9]+/profile']
+          regex_priority: 1
+steps:
+  - request: {method: GET, target: /users/1234/profile}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /regex/profile}

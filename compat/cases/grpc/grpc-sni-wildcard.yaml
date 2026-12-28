@@ -1,0 +1,34 @@
+id: grpc-sni-wildcard
+description: Match an SNI wildcard on a route with both gRPC protocols.
+source:
+  path: spec/02-integration/05-proxy/19-grpc_proxy_spec.lua
+  scenario: The compatible router applies its HTTPS SNI condition to grpcs.
+requires: [http, router]
+grpc: {downstream: h2}
+config:
+  _format_version: '3.0'
+  services:
+    - name: rpc
+      url: "grpc://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: proxy
+          protocols: [grpc, grpcs]
+          paths: [/compat.Echo]
+          snis: ['*.secure-rpc.example.']
+steps:
+  - request:
+      method: POST
+      target: /compat.Echo/Echo
+      headers: [[Host, sample.secure-rpc.example], [Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response: {status: 200, body_base64: "AAAAAAcKBWhlbGxv", trailers: {equals: {grpc-status: "0"}}}
+      upstream: {count: 1}
+  - request:
+      method: POST
+      target: /compat.Echo/Echo
+      headers: [[Host, other.example], [Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}

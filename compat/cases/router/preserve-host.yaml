@@ -1,0 +1,33 @@
+id: preserve-host
+description: Forward the client Host when preserve_host is true.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: forwards request Host
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: preserve
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: preserve
+          protocols: [http]
+          hosts: [preserved.com]
+          preserve_host: true
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, preserved.com]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /
+        headers:
+          equals:
+            host: preserved.com

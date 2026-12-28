@@ -1,0 +1,48 @@
+id: rate-limiting-period-minimum
+description: Publish second, minute and day headers and select the window with the fewest requests remaining.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: handles multiple limits (single ip) / smallest remaining window (second, minute, day adaptation)
+requires: [http, router, rate-limiting-local]
+config:
+  _format_version: '3.0'
+  services:
+    - name: limited
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: limited
+          protocols: [http]
+          paths: [/test]
+          strip_path: true
+      plugins:
+        - name: rate-limiting
+          config:
+            policy: local
+            limit_by: ip
+            second: 2
+            minute: 3
+            day: 4
+steps:
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            x-ratelimit-limit-second: '2'
+            x-ratelimit-remaining-second: '1'
+            x-ratelimit-limit-minute: '3'
+            x-ratelimit-remaining-minute: '2'
+            x-ratelimit-limit-day: '4'
+            x-ratelimit-remaining-day: '3'
+            ratelimit-limit: '2'
+            ratelimit-remaining: '1'
+            ratelimit-reset: '1'
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /

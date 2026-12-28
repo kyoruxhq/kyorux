@@ -1,0 +1,72 @@
+id: admin-native-plugins
+description: Advertise ACME, AI, and gRPC plugins and serve their Kong schemas.
+source:
+  path: spec/02-integration/04-admin_api/02-kong_routes_spec.lua
+  scenario: Plugin availability and schema inspection
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+steps:
+  - request: {method: GET, target: /}
+    expect:
+      response:
+        status: 200
+        json:
+          plugins:
+            enabled_in_cluster: []
+            available_on_server:
+              acme: {version: 3.9.4, priority: 1705}
+              ai-prompt-decorator: {version: 3.9.4, priority: 772}
+              ai-prompt-guard: {version: 3.9.4, priority: 771}
+              ai-prompt-template: {version: 3.9.4, priority: 773}
+              ai-proxy: {version: 3.9.4, priority: 770}
+              ai-request-transformer: {version: 3.9.4, priority: 777}
+              ai-response-transformer: {version: 3.9.4, priority: 768}
+              grpc-gateway: {version: 3.9.4, priority: 998}
+              grpc-web: {version: 3.9.4, priority: 3}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/acme}
+    expect:
+      response:
+        status: 200
+        json: {fields: [{consumer: {}}, {service: {}}, {route: {}}, {protocols: {}}, {config: {type: record}}]}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/ai-prompt-decorator}
+    expect:
+      response: {status: 200, json: {fields: [{protocols: {}}, {config: {type: record}}]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/ai-prompt-guard}
+    expect:
+      response: {status: 200, json: {fields: [{protocols: {}}, {config: {type: record}}]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/ai-prompt-template}
+    expect:
+      response: {status: 200, json: {fields: [{protocols: {}}, {config: {type: record}}]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/ai-proxy}
+    expect:
+      response: {status: 200, json: {fields: [{protocols: {}}, {config: {type: record}}]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/ai-request-transformer}
+    expect:
+      response: {status: 200, json: {fields: [{protocols: {}}, {consumer: {}}, {config: {type: record}}]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/ai-response-transformer}
+    expect:
+      response: {status: 200, json: {fields: [{protocols: {}}, {config: {type: record}}]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/grpc-gateway}
+    expect:
+      response: {status: 200, json: {fields: [{protocols: {}}, {config: {type: record}}]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /schemas/plugins/grpc-web}
+    expect:
+      response: {status: 200, json: {fields: [{protocols: {}}, {config: {type: record}}]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /acme/certificates}
+    expect:
+      response:
+        status: 404
+        headers: {equals: {content-type: 'text/html; charset=UTF-8'}}
+      upstream: {count: 0}

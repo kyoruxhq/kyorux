@@ -1,0 +1,32 @@
+_format_version: '3.0'
+services:
+- name: otel
+  plugins:
+  - config:
+      http_response_header_for_traceid: X-Trace
+      propagation:
+        clear:
+        - traceparent
+        - x-b3-flags
+        default_format: w3c
+        extract:
+        - w3c
+        - b3
+        inject:
+        - b3
+        - b3-single
+        - ot
+        - aws
+        - gcp
+        - datadog
+        - jaeger
+      sampling_rate: 1
+      traces_endpoint: http://127.0.0.1:4318/v1/traces
+    name: opentelemetry
+  routes:
+  - paths:
+    - /
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

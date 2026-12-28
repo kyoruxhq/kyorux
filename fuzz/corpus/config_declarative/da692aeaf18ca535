@@ -1,0 +1,20 @@
+_format_version: '3.0'
+services:
+- name: query
+  routes:
+  - expression: http.path == "/foo/bar" && http.queries.a == "1"
+    name: query-one
+    priority: 100
+    protocols:
+    - http
+  - expression: http.path == "/foo" && http.queries.a == ""
+    name: query-empty
+    priority: 100
+    protocols:
+    - http
+  - expression: http.path == "/foobar" && any(http.queries.a) == "2"
+    name: query-any
+    priority: 100
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/matched

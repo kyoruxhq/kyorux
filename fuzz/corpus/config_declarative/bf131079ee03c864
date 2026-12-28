@@ -1,0 +1,20 @@
+_format_version: '3.0'
+services:
+- name: literal
+  routes:
+  - name: literal
+    paths:
+    - /users/1234/profile
+    regex_priority: 200
+  url: http://${ECHO_HOST}:${ECHO_PORT}/literal
+- name: regex
+  routes:
+  - name: high
+    paths:
+    - ~/users/[0-9]+
+    regex_priority: 10
+  - name: low
+    paths:
+    - ~/users/[0-9]+/profile
+    regex_priority: 1
+  url: http://${ECHO_HOST}:${ECHO_PORT}/regex

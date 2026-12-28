@@ -1,0 +1,20 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - paths:
+    - /active
+    plugins:
+    - config:
+        deny:
+        - blocked
+      name: acl
+  - paths:
+    - /inactive
+    plugins:
+    - config:
+        deny:
+        - blocked
+      name: acl
+      protocols: []
+  url: http://${ECHO_HOST}:${ECHO_PORT}

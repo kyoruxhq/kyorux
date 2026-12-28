@@ -1,0 +1,25 @@
+_format_version: '3.0'
+services:
+- name: logging
+  plugins:
+  - config:
+      body: local
+      status_code: 418
+    name: request-termination
+  routes:
+  - name: logged
+    paths:
+    - /logged
+    plugins:
+    - config:
+        headers:
+          X-Log: test
+        http_endpoint: http://bob:password@${ECHO_HOST}:${ECHO_PORT}/collector?ignored=true
+        queue:
+          max_batch_size: 2
+          max_coalescing_delay: 0.3
+      name: http-log
+  - name: check
+    paths:
+    - /check
+  url: http://${ECHO_HOST}:${ECHO_PORT}

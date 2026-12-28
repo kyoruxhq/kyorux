@@ -1,0 +1,48 @@
+id: key-auth-error-xml
+description: Negotiate a key-auth 401 as application/xml and preserve its challenge.
+source:
+  path: spec/02-integration/05-proxy/12-error_default_type_spec.lua
+  scenario: Accept header modified Content-Type / application/xml (built-in template on a key-auth error)
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            realm: example
+  consumers:
+    - username: bob
+      id: 11111111-1111-4111-8111-111111111111
+      keyauth_credentials:
+        - key: kong
+          id: 22222222-2222-4222-8222-222222222222
+normalize:
+  response_body_request_id: true
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Accept, application/xml]
+    expect:
+      response:
+        status: 401
+        body: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <error>
+            <message>No API key found in request</message>
+            <requestid>${REQUEST_ID}</requestid>
+          </error>
+        headers:
+          equals:
+            content-type: application/xml; charset=utf-8
+            www-authenticate: Key realm="example"
+      upstream: {count: 0}

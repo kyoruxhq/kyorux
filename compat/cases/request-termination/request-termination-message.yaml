@@ -1,0 +1,30 @@
+id: request-termination-message
+description: Return a configured message as JSON regardless of Accept.
+source:
+  path: spec/03-plugins/14-request-termination/02-access_spec.lua
+  scenario: status code and message / status code with custom message
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: termination
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: custom-message
+          paths: [/]
+      plugins:
+        - name: request-termination
+          config: {status_code: 406, message: Invalid}
+steps:
+  - request:
+      method: GET
+      target: /status/200
+      headers: [[Accept, text/plain]]
+    expect:
+      response:
+        status: 406
+        json: {message: Invalid}
+        headers:
+          equals:
+            content-type: application/json; charset=utf-8
+      upstream: {count: 0}

@@ -1,0 +1,10 @@
+_format_version: '3.0'
+services:
+- name: query
+  routes:
+  - hosts:
+    - mock-upstream.test
+    name: query
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}

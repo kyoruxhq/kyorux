@@ -1,0 +1,54 @@
+id: expressions-query
+description: Route on decoded, repeated and bare query arguments and forward the original query.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: http.queries.*
+requires: [http, router]
+router_flavor: expressions
+config:
+  _format_version: '3.0'
+  services:
+    - name: query
+      url: http://${ECHO_HOST}:${ECHO_PORT}/matched
+      routes:
+        - name: query-one
+          protocols: [http]
+          expression: 'http.path == "/foo/bar" && http.queries.a == "1"'
+          priority: 100
+        - name: query-empty
+          protocols: [http]
+          expression: 'http.path == "/foo" && http.queries.a == ""'
+          priority: 100
+        - name: query-any
+          protocols: [http]
+          expression: 'http.path == "/foobar" && any(http.queries.a) == "2"'
+          priority: 100
+steps:
+  - request: {method: GET, target: '/foo/bar?a=%31'}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: '/matched?a=%31'}
+  - request: {method: GET, target: '/foo/bar?a=x'}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/foo?a'}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: '/matched?a'}
+  - request: {method: GET, target: '/foo?a='}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: '/matched?a='}
+  - request: {method: GET, target: '/foo?a=x'}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/foobar?a=10&a=2'}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: '/matched?a=10&a=2'}
+  - request: {method: GET, target: '/foobar?a=10&a=3'}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}

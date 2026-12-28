@@ -1,0 +1,32 @@
+_format_version: '3.0'
+plugins:
+- config:
+    model:
+      name: command
+      options:
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/cohere-stream
+      provider: cohere
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: cohere
+- config:
+    auth:
+      allow_override: false
+    model:
+      name: gemini-pro
+      options:
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/gemini-stream
+      provider: gemini
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: gemini
+services:
+- name: routed
+  routes:
+  - name: cohere
+    paths:
+    - /cohere
+  - name: gemini
+    paths:
+    - /gemini
+  url: http://${ECHO_HOST}:${ECHO_PORT}/unused

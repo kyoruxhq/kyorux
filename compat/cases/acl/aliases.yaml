@@ -1,0 +1,48 @@
+id: acl-aliases
+description: Replace hyphenated identity headers and clear mixed aliases.
+source:
+  path: spec/03-plugins/18-acl/02-access_spec.lua
+  scenario: Replace hyphenated identity headers and clear mixed aliases.
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes: [{paths: [/]}]
+      plugins:
+        - name: acl
+          config: {allow: [admins, owners], deny: []}
+        - name: key-auth
+  consumers:
+    - username: member
+      id: 11111111-1111-4111-8111-111111111111
+      acls: [{group: common}, {group: admins}]
+      keyauth_credentials: [{key: member-key}]
+    - username: other
+      acls: [{group: Admins}]
+      keyauth_credentials: [{key: other-key}]
+    - username: ungrouped
+      keyauth_credentials: [{key: ungrouped-key}]
+  acls:
+    - {consumer: member, group: staff}
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [apikey, member-key]
+        - [X-Consumer-Username, fake]
+        - [X_Consumer_Username, fake]
+        - [X-Credential_Identifier, fake]
+        - [X_Consumer-Groups, fake]
+        - [X_Anonymous_Consumer, fake]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            x-consumer-groups: admins, staff, common
+            x-consumer-username: member
+          absent: [x_consumer_username, x-credential_identifier, x_consumer-groups, x_anonymous_consumer]

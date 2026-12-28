@@ -1,0 +1,49 @@
+id: key-auth-anonymous-username
+description: Fall back to the anonymous consumer selected by username after an invalid key.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: config.anonymous / works with wrong credentials and username as anonymous
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            anonymous: no-body
+            hide_credentials: true
+  consumers:
+    - username: bob
+      id: 11111111-1111-4111-8111-111111111111
+      keyauth_credentials:
+        - key: kong
+          id: 22222222-2222-4222-8222-222222222222
+    - username: no-body
+      id: 33333333-3333-4333-8333-333333333333
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [apikey, wrong]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /request
+        headers:
+          equals:
+            x-consumer-id: 33333333-3333-4333-8333-333333333333
+            x-consumer-username: no-body
+            x-anonymous-consumer: 'true'
+          absent: [x-credential-identifier, x-consumer-custom-id, apikey]

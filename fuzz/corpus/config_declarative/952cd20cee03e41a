@@ -1,0 +1,15 @@
+_format_version: '3.0'
+consumers:
+- username: guest
+services:
+- name: echo
+  routes:
+  - paths:
+    - /optional
+    plugins:
+    - config:
+        anonymous: guest
+        enable_client_credentials: true
+        provision_key: fixture
+      name: oauth2
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,14 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - name: cache
+    paths:
+    - /
+    plugins:
+    - config:
+        cache_ttl: 1
+        storage_ttl: 30
+        strategy: memory
+      name: proxy-cache
+  url: http://${ECHO_HOST}:${ECHO_PORT}

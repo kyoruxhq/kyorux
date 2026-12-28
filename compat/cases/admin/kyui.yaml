@@ -1,0 +1,61 @@
+id: admin-kyui
+description: Read installed plugins in DAO order, inspect the session default, and use nested collection offsets.
+source:
+  path: spec/02-integration/04-admin_api/02-kong_routes_spec.lua
+  scenario: DB-less Admin API calls used by KyUI
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  services:
+  - {id: 00000000-0000-4000-8000-000000000001, name: example, host: example.test}
+  plugins:
+  - {id: 00000000-0000-4000-8000-000000000002, name: prometheus, service: example}
+  - {id: 00000000-0000-4000-8000-000000000003, name: correlation-id, service: example}
+  - {id: 00000000-0000-4000-8000-000000000004, name: correlation-id}
+  - {id: 00000000-0000-4000-8000-000000000005, name: session}
+steps:
+- request: {method: GET, target: /}
+  expect:
+    response: {status: 200, json: {plugins: {enabled_in_cluster: [prometheus, correlation-id, session]}}}
+    upstream: {count: 0}
+- request: {method: GET, target: /services/example/plugins?size=1}
+  expect:
+    response:
+      status: 200
+      json:
+        data: [{name: prometheus}]
+        next: /services/example/plugins?offset=cGx1Z2luc3wwZGM2ZjQ1Yi04ZjhkLTQwZDItYTUwNC00NzM1NDRlZTE5MGJ8c2VydmljZXwwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDF8MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAyAA
+    upstream: {count: 0}
+- request:
+    method: GET
+    target: /services/example/plugins?size=1&offset=cGx1Z2luc3wwZGM2ZjQ1Yi04ZjhkLTQwZDItYTUwNC00NzM1NDRlZTE5MGJ8c2VydmljZXwwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDF8MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAyAA
+  expect:
+    response: {status: 200, json: {data: [], next: null}}
+    upstream: {count: 0}
+- request: {method: GET, target: /services/example/plugins?offset=bad}
+  expect:
+    response: {status: 200, json: {data: [], next: null}}
+    upstream: {count: 0}
+- request: {method: GET, target: '/services/example/plugins?offset='}
+  expect:
+    response: {status: 500, json: {message: An unexpected error occurred}}
+    upstream: {count: 0}
+- request:
+    method: GET
+    target: /services/example/plugins?offset=plugins%7C0dc6f45b-8f8d-40d2-a504-473544ee190b%7Cservice%7C00000000-0000-4000-8000-000000000001%7C00000000-0000-4000-8000-000000000002%00
+  expect:
+    response: {status: 200, json: {data: [{name: correlation-id}], next: null}}
+    upstream: {count: 0}
+- request: {method: GET, target: /plugins/00000000-0000-4000-8000-000000000005}
+  expect:
+    response: {status: 200, json: {name: session, config: {secret: dynamic, storage: cookie}}}
+    upstream: {count: 0}
+- request: {method: GET, target: /schemas/plugins/session}
+  expect:
+    response:
+      status: 200
+      json: {fields: [{consumer: {}}, {protocols: {}}, {config: {type: record}}]}
+    upstream: {count: 0}
+normalize:
+  response_json: [/config/secret]

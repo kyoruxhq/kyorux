@@ -1,0 +1,67 @@
+id: header-values
+description: Match either configured header value case-insensitively and forward the original header value.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: '[#headers] / matches headers in a case-insensitive way'
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: versions
+      url: http://${ECHO_HOST}:${ECHO_PORT}/matched
+      routes:
+        - name: versions
+          protocols: [http]
+          headers:
+            Version: [v1, v2]
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [VERSION, V1]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched
+        headers:
+          equals:
+            version: V1
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [version, v2]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched
+        headers:
+          equals:
+            version: v2
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [version, v3]
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

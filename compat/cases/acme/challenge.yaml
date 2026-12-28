@@ -1,0 +1,70 @@
+id: acme-challenge-matching
+description: Answer the HTTP-01 sanity probe before authentication for matching hosts.
+source:
+  path: spec/03-plugins/29-acme/03-access_spec.lua
+  scenario: allowed hosts, literal wildcard dots, and IPv4 filtering
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: acme-upstream
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: acme-route
+          paths: [/]
+  plugins:
+    - name: key-auth
+    - name: acme
+      config:
+        account_email: example@example.test
+        domains: [acme.example.test, '*.subdomain.acme.example.test', 10.42.0.42]
+        enable_ipv4_common_name: false
+normalize:
+  response_body_request_id: true
+steps:
+  - request:
+      method: GET
+      target: /.well-known/acme-challenge/x
+      headers: [[Host, 'ACME.EXAMPLE.TEST:8000']]
+    expect:
+      response: {status: 404, body: "Not found\n"}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /.well-known/acme-challenge/x
+      headers: [[Host, 'a.b.subdomain.acme.example.test']]
+    expect:
+      response: {status: 404, body: "Not found\n"}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /.well-known/acme-challenge/x
+      headers: [[Host, 'asdsubdomain.acme.example.test']]
+    expect:
+      response: {status: 401, json: {message: No API key found in request}}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /.well-known/acme-challenge/x
+      headers: [[Host, '10.42.0.42']]
+    expect:
+      response: {status: 401, json: {message: No API key found in request}}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /.well-known/acme-challenge/
+      headers: [[Host, 'acme.example.test']]
+    expect:
+      response: {status: 401, json: {message: No API key found in request}}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /.well-known/acme-challenge/missing
+      headers: [[Host, 'acme.example.test']]
+    expect:
+      response:
+        status: 404
+        body: "Not found\nrequest_id: ${REQUEST_ID}\n"
+        headers:
+          equals: {content-type: "text/plain; charset=utf-8"}
+      upstream: {count: 0}

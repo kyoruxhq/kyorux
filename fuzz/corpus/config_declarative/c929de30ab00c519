@@ -1,0 +1,64 @@
+_format_version: '3.0'
+services:
+- name: functions
+  routes:
+  - name: counter
+    paths:
+    - /counter
+    plugins:
+    - config:
+        access:
+        - "local counter = 0\nreturn function()\n  counter = counter + 1\n  kong.ctx.plugin.counter\
+          \ = counter\nend\n"
+        - 'return kong.response.exit(406, { count = kong.ctx.plugin.counter })
+
+          '
+      name: pre-function
+  - name: raw-body
+    paths:
+    - /raw-body
+    plugins:
+    - config:
+        access:
+        - 'ngx.req.read_body()
+
+          ngx.status = ngx.HTTP_OK
+
+          ngx.header["X-Lua-Body"] = "count"
+
+          ngx.say(tonumber(ngx.req.get_body_data()) + 1)
+
+          ngx.exit(ngx.status)
+
+          '
+      name: post-function
+  - name: exception
+    paths:
+    - /exception
+    plugins:
+    - config:
+        access:
+        - error('access failure')
+      name: pre-function
+  - name: nginx-status
+    paths:
+    - /nginx-status
+    plugins:
+    - config:
+        access:
+        - ngx.status = 400
+        - ngx.exit(ngx.status)
+      name: post-function
+  - name: cache
+    paths:
+    - /cache
+    plugins:
+    - config:
+        access:
+        - "assert(kong.cache:get(\"functions-corpus\", nil, function()\n  assert(kong.request.get_method()\
+          \ == \"GET\")\n  return \"value\"\nend))\nreturn kong.response.exit(200,\
+          \ {\n  cached = kong.cache:get(\"functions-corpus\"),\n  plugins = kong.configuration.plugins[1],\n\
+          \  restricted = kong.configuration.pg_password == nil\n    and kong.cache.cluster_events\
+          \ == nil\n})\n"
+      name: pre-function
+  url: http://${ECHO_HOST}:${ECHO_PORT}

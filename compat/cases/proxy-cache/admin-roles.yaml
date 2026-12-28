@@ -1,0 +1,66 @@
+id: proxy-cache-admin-roles
+description: Only write tokens can inspect or purge cached responses.
+source:
+  path: spec/03-plugins/31-proxy-cache/03-api_spec.lua
+  scenario: Only write tokens can inspect or purge cached responses.
+requires: [http, router]
+admin: true
+admin_env:
+  KONG_KYORUX_ADMIN_AUTH: 'on'
+  KONG_KYORUX_ADMIN_EXPOSURE: error
+  KONG_KYORUX_ADMIN_AUTH_TOKENS: viewer:ro:3c5ccbfb28e0ca88d3fda43e60d2c9bba06719f75f968930a9bf9a609f33f269,editor:rw:0e99feecd717126bbd2e29ad04b39a61cd876e659dada0e5ef929021131700e9
+  KONG_KYORUX_ADMIN_AUDIT_LOG: 'off'
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          id: 11111111-2222-4333-8444-555555555555
+          paths: [/]
+          strip_path: false
+          plugins:
+            - name: proxy-cache
+              id: 11111111-2222-4333-8444-555555555556
+              config: {strategy: memory}
+steps:
+  - proxy: true
+    request: &data {method: GET, target: /data}
+    expect: &miss
+      response:
+        status: 200
+        headers: {equals: {X-Cache-Status: Miss}, present: [X-Cache-Key]}
+      upstream: {count: 1}
+  - request: {method: GET, target: &key "/proxy-cache/${X_CACHE_KEY}", headers: &ro [[Kong-Admin-Token, viewer-test]]}
+    expect: &forbidden
+      response: {status: 403, json: {message: Forbidden}}
+      upstream: {count: 0}
+  - request: {method: HEAD, target: &scoped "/proxy-cache/11111111-2222-4333-8444-555555555556/caches/${X_CACHE_KEY}", headers: *ro}
+    expect:
+      response: {status: 403, body: ""}
+      upstream: {count: 0}
+  - request: {method: GET, target: *scoped, headers: *ro}
+    expect: *forbidden
+  - request: {method: DELETE, target: *key, headers: *ro}
+    expect: *forbidden
+  - request: {method: DELETE, target: *scoped, headers: *ro}
+    expect: *forbidden
+  - request: {method: DELETE, target: /proxy-cache, headers: *ro}
+    expect: *forbidden
+  - proxy: true
+    request: *data
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Hit}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: *key, headers: &rw [[Kong-Admin-Token, editor-test]]}
+    expect:
+      response: {status: 200, json: {status: 200}}
+      upstream: {count: 0}
+  - request: {method: DELETE, target: *scoped, headers: *rw}
+    expect:
+      response: {status: 204, body: ""}
+      upstream: {count: 0}
+  - proxy: true
+    request: *data
+    expect: *miss

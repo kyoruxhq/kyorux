@@ -1,0 +1,12 @@
+_format_version: '3.0'
+services:
+- name: rpc
+  routes:
+  - hosts:
+    - tls-rpc.example
+    name: proxy
+    protocols:
+    - grpcs
+    snis:
+    - tls-rpc.example
+  url: grpcs://${ECHO_HOST}:${ECHO_PORT}

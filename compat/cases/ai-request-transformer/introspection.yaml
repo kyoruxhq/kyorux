@@ -1,0 +1,37 @@
+id: ai-request-transformer-introspection
+description: Send transformation instructions to an LLM and forward the replacement JSON body.
+source:
+  path: spec/03-plugins/39-ai-request-transformer/02-integration_spec.lua
+  scenario: OpenAI request introspection
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: upstream
+      url: http://${ECHO_HOST}:${ECHO_PORT}/request
+      routes:
+        - {name: transform, paths: [/request]}
+  plugins:
+    - name: ai-request-transformer
+      route: transform
+      config:
+        prompt: Convert the input to JSON.
+        llm:
+          route_type: llm/v1/chat
+          model:
+            provider: openai
+            name: gpt-3.5-turbo
+            options:
+              upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/transform
+steps:
+  - request:
+      method: POST
+      target: /request
+      headers: [[Content-Type, application/json]]
+      body: '{"persons":[{"name":"Kong A"},{"name":"Kong B"}]}'
+    expect:
+      response:
+        status: 200
+        json:
+          body: " {\n    \"persons\": [\n      {\n        \"name\": \"Kong A\",\n        \"age\": 62\n      },\n      {\n        \"name\": \"Kong B\",\n        \"age\": 84\n      }\n    ]\n  }\n"
+      upstream: {count: 2, method: POST}

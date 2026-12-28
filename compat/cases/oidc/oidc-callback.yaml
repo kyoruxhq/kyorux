@@ -1,0 +1,118 @@
+id: oidc-callback
+description: Reject provider errors and nonce mismatches, protect return URLs and omit expired access tokens.
+source:
+  path: spec/03-plugins/46-kyorux-oidc/06-login-flow_spec.lua
+  scenario: Public client callback failures, token endpoint outage and Cognito logout
+requires: [http, router, kyorux-oidc]
+normalize:
+  response_json: [/request_id]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: guest
+  services:
+    - name: web
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: app
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: kyorux-oidc
+          config:
+            issuer: https://issuer.test
+            discovery_url: ${OIDC_PROVIDER}/cognito
+            provider: cognito
+            anonymous: guest
+            ssl_verify: false
+            auth_methods: [session, authorization_code]
+            refresh_tokens: false
+            client_id: gw
+            client_auth_method: none
+            scopes: [openid, read]
+            session_secret: 'test only session secret 0123456789'
+            session_cookie_secure: false
+            redirect_uri: https://app.test/callback
+            logout_path: /logout
+            logout_allowed_origins: [https://spa.test]
+            post_logout_redirect_uri: https://app.test/out
+            revoke_tokens_on_logout: true
+            forward_access_token: Authorization
+steps:
+  - request: {method: POST, target: /app}
+    browser: {}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: guest, x-anonymous-consumer: 'true'}
+  - request: {method: GET, target: /app}
+    browser: {authorize: denied}
+    expect:
+      response: {status: 302}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {}
+    expect:
+      response: {status: 401, headers: {absent: [set-cookie]}, json: {message: Unauthorized}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /app}
+    browser: {authorize: bad_nonce}
+    expect:
+      response: {status: 302}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {}
+    expect:
+      response: {status: 401, json: {message: Unauthorized}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /app}
+    browser: {authorize: rejected}
+    expect:
+      response: {status: 302}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {}
+    expect:
+      response: {status: 401, json: {message: Unauthorized}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /app}
+    browser: {authorize: down}
+    expect:
+      response: {status: 302}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {}
+    expect:
+      response: {status: 503, json: {message: Service Unavailable}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/%252Fevil.test'}
+    browser: {authorize: expired}
+    expect:
+      response: {status: 302}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {}
+    expect:
+      response: {status: 302, headers: {equals: {location: /}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /app, headers: [[Authorization, Basic injected]]}
+    browser: {}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-credential-identifier: alice}
+          absent: [authorization, cookie]
+  - request: {method: POST, target: /logout, headers: [[Sec-Fetch-Site, cross-site]]}
+    browser: {revoked: []}
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}
+  - request: {method: POST, target: /logout, headers: [[Sec-Fetch-Site, cross-site], [Origin, 'https://SPA.test:443']]}
+    browser: {end_session: 'https://app.test/out', revoked: [refresh_token]}
+    expect:
+      response: {status: 302, headers: {present: [set-cookie, location]}}
+      upstream: {count: 0}

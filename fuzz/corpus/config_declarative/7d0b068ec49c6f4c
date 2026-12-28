@@ -1,0 +1,78 @@
+_format_version: '3.0'
+consumers:
+- custom_id: '42'
+  username: mapped
+- username: guest
+services:
+- name: api
+  routes:
+  - name: basic
+    paths:
+    - /api
+    plugins:
+    - config:
+        audiences:
+        - api
+        auth_methods:
+        - bearer
+        - introspection
+        client_id: gw
+        client_secret: secret
+        consumer_claim:
+        - user
+        discovery_url: ${OIDC_PROVIDER}/.well-known/openid-configuration
+        issuer: https://issuer.test
+        required_scopes:
+        - read
+        ssl_verify: false
+      name: kyorux-oidc
+  - name: post
+    paths:
+    - /post
+    plugins:
+    - config:
+        audiences:
+        - api
+        auth_methods:
+        - introspection
+        client_auth_method: client_secret_post
+        client_id: gw
+        client_secret: secret
+        hide_credentials: false
+        introspection_endpoint: ${OIDC_PROVIDER}/inspect
+        issuer: https://issuer.test
+        ssl_verify: false
+      name: kyorux-oidc
+  - name: public
+    paths:
+    - /public
+    plugins:
+    - config:
+        audiences:
+        - api
+        auth_methods:
+        - introspection
+        client_auth_method: none
+        client_id: gw
+        introspection_endpoint: ${OIDC_PROVIDER}/inspect
+        issuer: https://issuer.test
+        ssl_verify: false
+      name: kyorux-oidc
+  - name: anonymous
+    paths:
+    - /anonymous
+    plugins:
+    - config:
+        anonymous: guest
+        audiences:
+        - api
+        auth_methods:
+        - introspection
+        client_id: gw
+        client_secret: secret
+        introspection_endpoint: ${OIDC_PROVIDER}/inspect
+        issuer: https://issuer.test
+        provider_unavailable_status: 502
+        ssl_verify: false
+      name: kyorux-oidc
+  url: http://${ECHO_HOST}:${ECHO_PORT}

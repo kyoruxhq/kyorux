@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: mirror
+  routes:
+  - headers:
+      x-pair:
+      - ~*^([a-z]+)-\1$
+    name: matching
+    paths:
+    - ~/pairs/(?<item>[a-z]+)/\k<item>
+  url: http://${ECHO_HOST}:${ECHO_PORT}/mirror

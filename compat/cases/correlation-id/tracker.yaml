@@ -1,0 +1,26 @@
+id: correlation-id-tracker
+description: Generate and echo a tracker for an empty header and preserve caller IDs.
+source:
+  path: spec/03-plugins/11-correlation-id/01-access_spec.lua
+  scenario: tracker with echo_downstream
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: tracked
+          paths: [/]
+          plugins:
+            - name: correlation-id
+              config: {generator: tracker, echo_downstream: true}
+steps:
+  - request: {method: GET, target: /, headers: [[Kong-Request-ID, '']]}
+    expect:
+      response: {status: 200, headers: {present: [Kong-Request-ID]}}
+      upstream: {count: 1, headers: {present: [Kong-Request-ID]}}
+  - request: {method: GET, target: /, headers: [[Kong-Request-ID, provided]]}
+    expect:
+      response: {status: 200, headers: {equals: {Kong-Request-ID: provided}}}
+      upstream: {count: 1, headers: {equals: {Kong-Request-ID: provided}}}

@@ -1,0 +1,433 @@
+id: jwt-algorithms
+description: Verify HMAC, RSA, ECDSA, RSA-PSS, Ed25519 and Ed448 signatures with fixed public fixtures.
+source:
+  path: spec/03-plugins/16-jwt/03-access_spec.lua
+  scenario: Signature algorithm cases, including base64-secret handling and EdDSA with both curves
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols:
+            - http
+          paths:
+            - /
+          strip_path: false
+      plugins:
+        - name: jwt
+          config:
+            secret_is_base64: true
+  consumers:
+    - id: 11111111-1111-4111-8111-111111111111
+      username: alice
+      custom_id: external-alice
+      jwt_secrets:
+        - key: hs256
+          secret: and0LWNvcnB1cy1maXh0dXJl
+          algorithm: HS256
+        - key: hs384
+          secret: and0LWNvcnB1cy1maXh0dXJl
+          algorithm: HS384
+        - key: hs512
+          secret: and0LWNvcnB1cy1maXh0dXJl
+          algorithm: HS512
+        - key: rs256
+          algorithm: RS256
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAw5mp3MS3hVLkHwB9lMrE
+            x34MjYCmKeH/XeMLexNpTd1FzuNv6rArovTY763CDo1Tp0xHz0LPlDJJtpqAgsnf
+            DwCcgn6ddZTo1u7XYzgEDfS8J4SYdcKxZiSdVTpb9k7pByXfnwK/fwq5oeBAJXIS
+            v5ZLB1IEVZHhUvGCH0udlJ2vadquR03phBHcvlNmMbJGWAetkdcKyi+7TaW7OUSj
+            lge4WYERgYzBB6eJH+UfPjmw3aSPZcNXt2RckPXEbNrL8TVXYdEvwLJoJv9/I8JP
+            FLiGOm5uTMEk8S4txs2efueg1XyymilCKzzuXlJvrvPA4u6HI7qNvuvkvUjQmwBH
+            gwIDAQAB
+            -----END PUBLIC KEY-----
+        - key: rs384
+          algorithm: RS384
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp2J9bKOoexMVtI3fRPYT
+            /eLSY620JGGD89nddKIGWaD5T0FNrHP/P6xgTcQLUX8v+PIvvE91QCO44HXD3e+e
+            qoOtOiDG/aF/MDHxdrt1lHIMaLk9Ketp1nTZIQRAm+0vbR/ybjF1jVDsd6tvmbUr
+            eAHY4e1K2zpu7NssYr6WyBffPgL+6ASnrgcHqiGCMtnI2LgSCvwc8W7zjdE1sKJf
+            pKvM8xOVVaLEDEMnDs5VZOxsza1b1TxqWZirxZ8xvUJtmgnpr2lwGTP+CPiEVuPc
+            iXXIZUJOGWupmKnaYa/8CewY7WDzYEQ/S9mmf+djnNWH1TW7/e3VcyS+ZhUD+JOS
+            CQIDAQAB
+            -----END PUBLIC KEY-----
+        - key: rs512
+          algorithm: RS512
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MIIBITANBgkqhkiG9w0BAQEFAAOCAQ4AMIIBCQKCAQBoyqH30IH7YnHk2YLLygDw
+            D0LUvrXRcWwVCsN1/2+DB+FLV8f+/VoLegUowlcCea6vJCu9q9vnJqz2UhK7eN/k
+            DYNhnx4WIdc3KjL+SXnp3KZozgn/uCUeEYnMNRXLlx7GefG+C1yUgcFAaVJoyxx7
+            dQellqWYrTW3nW9fMhioxSvuJUU8u5v31GPzNeF69bfeKdI1NzhVLkztJhogEXdI
+            gYitEcqepJQe1FpSBbVjdT5xbuMN80pSnJHR11Qw2dPp6lDlao/hnvkYW77CZOVg
+            K02oB0UEqjaasxPcaHiWerSP0yb7nCdjR0kTgKA8um/gk0/F+FO3aOkrsZsgpK2v
+            AgMBAAE=
+            -----END PUBLIC KEY-----
+        - key: es256
+          algorithm: ES256
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAwTleT8M/rlF8nE/qhY+26axJzFr
+            oVz7WciGZYxB1wI/U0jJgyr5PBdQASFywG+QgGP/xD3eEozUnVOX+1z+9g==
+            -----END PUBLIC KEY-----
+        - key: es384
+          algorithm: ES384
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAErFpnvWb5O3A/2DkYVCbgfNP0LZtr+R0L
+            0AUC9i9jVBBLxR0WkV3SiaTGIuxhJVtkkEdbs9XRY1R9tSsi9z28UHVICO9MSKLW
+            RAtNBSs2RN0KT9ppGITPRe2uAGj58ebs
+            -----END PUBLIC KEY-----
+        - key: es512
+          algorithm: ES512
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQBsz+SuXGNsVj79CjAzSqMUZl/0yVR
+            R/VR6CwZo/R+v4Ay7WEP6ZUFbgy1/0D3l7oOAoLD19vKextPyTkKCnj+NtwAWEgT
+            n+UWaFdzhN5oh4dn3dJ3+0+ZIWRIZB4+rcEdrMAA3lNkQs+CH/t4ZN3CoQK9NQdl
+            2EYCNxRcfIVeMD2q8S0=
+            -----END PUBLIC KEY-----
+        - key: ps256
+          algorithm: PS256
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtbY9gPRzIvw+XRr3dyzX
+            Tqhbhk5XoVm+JBL75ZqaMAvk8lcKvOhkU9g+m13L5f0zS2IUKWn3mRCBwFYjb25m
+            yVW3qy028x3M2w605qP6cXhJR/etNlhBtFWqSPCaZFKSxjBADZvKoGDraRrO1su5
+            jQLtfZVv4Ave6ozeN6o5rGNUhE1bn5DvD1r4jtKc9FmXkcQxx2qln+K3z3xC6f25
+            MUoU1sRTLsDXzPDYqCTgiIHURW7bG3gwRaaf7IWfsLTf13IBSJc2/gW3eQka4/Fe
+            pHBV14DbTVefV4rUt3vin/IxKeRezaPA+alyPvUaqcDfbe1DLx2hTZasgKyOBDxH
+            uQIDAQAB
+            -----END PUBLIC KEY-----
+        - key: ps384
+          algorithm: PS384
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1qz02EfyPx96zSG4W67w
+            aC5wFcJUb9tO7PZmxEGHjQj20Mlw4sbwJYMy/o1PZzz6gktCPkpCqNc2to1jtvjK
+            x9H5IWtHlu8c503vCFAsaV2l5fvmyc/qCQLIVoGt/c9TG/SyPTdgJxUM4Vs8OlWI
+            3jxPbINsZDqUKyxH4jsWgSTPwKliYXpwyovqEvSKhJ+qeJ4Y8o8k0T1ieYg9tWlg
+            DGxQceGGCyyD/jfiZHe4H0FQJXpAEAyvRInaFRyWs1QtAoTZl4/QJtLITQubT5jI
+            v9atfAzQovE9bSgT0ZCPt3Usd9qFueNqY5bM++tC5V37i3EO+5NpjeB7u2qLRatm
+            ZwIDAQAB
+            -----END PUBLIC KEY-----
+        - key: ps512
+          algorithm: PS512
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4HtLVmfjX69xUhJFpqR0
+            759O4mRcBwbwI0TVROff+rZP5z0v+B83i40ImDiP+V8XyMHzZsWNoKxtYiyf2Rkj
+            mxrEJ2wfqsX+lzNJI2HZr+j1nY2LSrpt7DrOhnL8XxR+sa5Hl+RZFsbXJ58u6Njn
+            0cF1Yw2gFn1ytAbu1xUyaYlDBPS8U1GiqgYC8IKSYEZEZFn6jNfkgOqjlvGZkGlC
+            KFFlITU6dvS0zwNp5HHWD9mTvAL61uf9RyGcwyMSanYAIjM5GT1pYPa7RHPLKJ/p
+            Vv1PBULdZ0AMZzzBFW77zIA3kxthcBLB3C0N8mvPLjgfimyD4dK9j8v7lZoheCKC
+            5QIDAQAB
+            -----END PUBLIC KEY-----
+        - key: ed25519
+          algorithm: EdDSA
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MCowBQYDK2VwAyEAoJ7Hm7fVc7IQh6RqgR9+Dw0pvB0iqEaGXZex6FlwyGk=
+            -----END PUBLIC KEY-----
+        - key: ed448
+          algorithm: EdDSA
+          rsa_public_key: |
+            -----BEGIN PUBLIC KEY-----
+            MEMwBQYDK2VxAzoAeFbeVK5Kv6jnE06XuaQk7aUCV+TjyyB1PI4cHWxCEuWZMHrw
+            +Q2jl6VsEZ1h792RxRE8E0OBJjmA
+            -----END PUBLIC KEY-----
+        - key: bad-base64
+          secret: '**invalid**'
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJoczI1NiIsImV4cCI6NDEwMjQ0NDgwMH0.DIwKbNjZ98IOQSgUtKCoCfhd2jRVZ_84ZIJXP2xIKBU]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: hs256
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzM4NCJ9.eyJpc3MiOiJoczM4NCIsImV4cCI6NDEwMjQ0NDgwMH0.0U5iDGdPvBO5gvZxacmXpQPQjmipVvi1gvdp6rV3Pf8YX_C5A26tCTgkoXyg1gov]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: hs384
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzUxMiJ9.eyJpc3MiOiJoczUxMiIsImV4cCI6NDEwMjQ0NDgwMH0.0MrmtN_Korab8oZrl_ncsI_IgygNVHRRZ_Cis0aBt0RzmcopmH9svrarjywQlnDJPwCgnBpG_4yY_ERPeeoXsg]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: hs512
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJyczI1NiIsImV4cCI6NDEwMjQ0NDgwMH0.X0QhDY5uswbcvcltn1KHAYipDKtUUks-D2uWjpmSX_ginKUf63ZzWGU2i6VRXaDU1gjTOw36K7lVk0ukrVONbT0CUgm5R4apofia9QqXIg3nSQw_m52oDHJjPwMUZewdLl-I4R2FC7ll4l4Eiek3hwmuNTQ45h72nHWHNhJIm-vTgGO5jXCP3TYKg9T1Bcd75maIDWvzZ82jMHUqmYWaNi6qUU24J5pjwsWDbB_nEJ3KNLwUu7EJJTYLJSxQ4w05ASKsF-MgEwqbEuBxxLkL-9qkEyuBN2tQWwGVzU43IGVvtKXs4878nbF3C-aQHoosH23eh2l2LLFjK6LbcP5jdQ]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: rs256
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJyczI1NiIsImV4cCI6NDEwMjQ0NDgwMH0.T0QhDY5uswbcvcltn1KHAYipDKtUUks-D2uWjpmSX_ginKUf63ZzWGU2i6VRXaDU1gjTOw36K7lVk0ukrVONbT0CUgm5R4apofia9QqXIg3nSQw_m52oDHJjPwMUZewdLl-I4R2FC7ll4l4Eiek3hwmuNTQ45h72nHWHNhJIm-vTgGO5jXCP3TYKg9T1Bcd75maIDWvzZ82jMHUqmYWaNi6qUU24J5pjwsWDbB_nEJ3KNLwUu7EJJTYLJSxQ4w05ASKsF-MgEwqbEuBxxLkL-9qkEyuBN2tQWwGVzU43IGVvtKXs4878nbF3C-aQHoosH23eh2l2LLFjK6LbcP5jdQ]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Invalid signature
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJSUzM4NCJ9.eyJpc3MiOiJyczM4NCIsImV4cCI6NDEwMjQ0NDgwMH0.FTNVXlLe4CK3OT0kQsahdXmOSZWp8GtgqlOYOb5pREE3R5AjqkZhze7LQjWS9sPeAquq2PUEgDOhuG8pZzbLJMUbCl82mxqB-Z9XOMTDWqKgXaw0GhmlZ6IHpKBivQqnNK4dNNh8ABElFt6_b-8dpPyL9TCcbL7NPx-b_Lenv82veMvf8IZI-4wt05bPmICl2gcvyxr4Fx_S4oQw37n5Nt9HIfN_yXeaReYrZHP2sFXILAWB1vtRzf-FoR6ZwzCC9HI-nwjL7oFSKcFEuWbI7vlLfOTnX0Bbrw15Y0gl3C4cUE6CusRdYTVLMIhVxpwVu2NYpzdPq8QSEeYfJd9wCg]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: rs384
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJSUzUxMiJ9.eyJpc3MiOiJyczUxMiIsImV4cCI6NDEwMjQ0NDgwMH0.Rc5jFsSAE-D4aSsKoAkFWjMa7c0oLlfdj68z_0Itr7qBaLiqYhqJ3XuULcoLy2hxjVNHDFQ1f2yNKiz73fGL2kMaLvZADcGY3rVHCW9I4JC1QKovnwD2u3sT1QFK3DlHEy3pfzo2GltYefOYQdL38wBfhvnwUMREm7V9aPqEiexcbD4SVlDzrtAUtllfr9Sf-FGk7BKgNbwo8R9rrT_iIKjc_3JI-IDrfE-xZKRMqNRuLx-6h9UgRUdANgfSVcmNookR7pNjRrpiMg6RS3RRht3poM1guTAG-IhD1fMQk79f984MerLyXspq3fRl6gOE85fuBvE6jGFW8yTMxSJbqA]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: rs512
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJlczI1NiIsImV4cCI6NDEwMjQ0NDgwMH0.b73d_gb2Mx2lGNFUbz2qQk0wlkneGOaSeDPdxGsA4w6hM59z_prq4yNNrXtNUIuZfjMB-cyhx_XLz0GTrMl31Q]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: es256
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiJlczI1NiIsImV4cCI6NDEwMjQ0NDgwMH0.f73d_gb2Mx2lGNFUbz2qQk0wlkneGOaSeDPdxGsA4w6hM59z_prq4yNNrXtNUIuZfjMB-cyhx_XLz0GTrMl31Q]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Invalid signature
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJFUzM4NCJ9.eyJpc3MiOiJlczM4NCIsImV4cCI6NDEwMjQ0NDgwMH0.UfpW17xqdZEuHteWO9-LhzQv1dak4iVAM4d0c74W07ZC_svFGs-uUSWCty51zcr97-eQIuDunY_-DyraUmDSU2SAyu6DbkPhS-vCfYCCAVY155lL6T05vah5yXYusXRa]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: es384
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJFUzUxMiJ9.eyJpc3MiOiJlczUxMiIsImV4cCI6NDEwMjQ0NDgwMH0.ABVlf3bvq4Ts2Z_FFQ_VHVhmvk7t-zQX7XD_nRgxnXcZUq_-ubQzw-LQrOC-1O3IbZ_49dGK_xA7j93aI8KgQWP_AACSU2wtD1gY1JPbvNeAy_tu20kb0a9EuLdfhoMyifVm8DZyotrj7uP8_g88UUKFlo3VZYnX2EDyr34WgiERu8Tl]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: es512
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJQUzI1NiJ9.eyJpc3MiOiJwczI1NiIsImV4cCI6NDEwMjQ0NDgwMH0.Nm3tVVGuqZGA6eD2VhxGc1u8eDANGPAUA_hShrpdLF9lHQZ79eIdkvsJXUPcUQWeN7DBci0tiYPy_kpLgHS8VSixBJ2bD0-Fi8dxJ83B5d0UcsNZKN3rAFryiBOrGNIh7IXf-7IZYq2wJ-7_pHzJnE98KtxKAtdkaq4Mw-CAfEqDRPlDNJZaDKxU8W9MfIkJ-X3HTGGBMzDpmhAU2NVrIfUVJ757eXuJAuHN0EmDLtCMr1IB1AmJbRgrwLLgDgaULopowZeWE0rBYEELMgfQnHoc7tH_tsi6G3gKoobDBBMNiWz08YjANIi1KO3hxorspkvb_MJIODLtBIoMY3WFYg]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: ps256
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJQUzI1NiJ9.eyJpc3MiOiJwczI1NiIsImV4cCI6NDEwMjQ0NDgwMH0.Jm3tVVGuqZGA6eD2VhxGc1u8eDANGPAUA_hShrpdLF9lHQZ79eIdkvsJXUPcUQWeN7DBci0tiYPy_kpLgHS8VSixBJ2bD0-Fi8dxJ83B5d0UcsNZKN3rAFryiBOrGNIh7IXf-7IZYq2wJ-7_pHzJnE98KtxKAtdkaq4Mw-CAfEqDRPlDNJZaDKxU8W9MfIkJ-X3HTGGBMzDpmhAU2NVrIfUVJ757eXuJAuHN0EmDLtCMr1IB1AmJbRgrwLLgDgaULopowZeWE0rBYEELMgfQnHoc7tH_tsi6G3gKoobDBBMNiWz08YjANIi1KO3hxorspkvb_MJIODLtBIoMY3WFYg]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Invalid signature
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJQUzM4NCJ9.eyJpc3MiOiJwczM4NCIsImV4cCI6NDEwMjQ0NDgwMH0.GBak3EXnjmrb2ZbJc0HN7sijjZYUSNN9vKyAwajbmarps19TWfnoAcuIlDMu7ZtRkVuHmtdM1K8P0RgqHZgd9UYeJ3AdSpS-kglfLM0IW31HZy8kfwEOOEGVePDCPoktto-Fkn_WzRc3vpA-S5pprSALPMPGRgUbS9D4lFAVoYl8zZ0SEEJ0jbLp4GZQO6fxBQDXc_C6gish5vsra_N1Nudm9d7_KxWlwx4E9ORxA7hnsnMdSMESQ7jhXqhbHXJYkBJepYZ7kQlko65LSDk33XDuivCmVEf8X0hsSszqyvQfveBhn5M_CDMzh7SdgwFLKws5pMLntkF2yDzjXFDzNg]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: ps384
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJQUzUxMiJ9.eyJpc3MiOiJwczUxMiIsImV4cCI6NDEwMjQ0NDgwMH0.se5eyHkqGugs2QupEXX9up7Q1Jn5__RugPRjUT2EfP-AyhCYm48aZ8Gh9QcIoKsYGNFgAlQX-KqoEh0mvHHeE6doY76TYWwMrzCQzeY-weooYPqDh44VwruJGELvOieKaVdcIm2OQEGywQCoX6FIR1jdXkCq0RnhXpuLOvi7mAdgYKFwp7mUqWNy2_gTLfm-dRM1glzFozVYt41XsOGUxgH0kl5isb9yvyRvRsJGrGYtXlSGfgbj_E7F3LihReVCnzRgE19ncrWthmXoRX9uRenL23gy4gXkhGMNLB3BJOmzUMU2HocAq0CKYqoXBQijsB8rgl9xIf8C00iVbQRjNg]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: ps512
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJFZERTQSJ9.eyJpc3MiOiJlZDI1NTE5IiwiZXhwIjo0MTAyNDQ0ODAwfQ.Es-nKeojWxEM-lBa7PpqIWsXGistkc25PREONapikP_9ypwcW-t7N4gM8V0IZfvO83_zj3UpEtVx__BPf_QaDg]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: ed25519
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJFZERTQSJ9.eyJpc3MiOiJlZDQ0OCIsImV4cCI6NDEwMjQ0NDgwMH0.kOaVAg9xjCWRkP9LXqwd_73gDrJ4MR0za-L5blhEM6YQ1kyVD9T4Ha2RkJifIRU92xscJ5jHS1-AmN4C0z7GZxFPbwG5CyS1Q5RVqM9L_qx4OVJK_CmL6acEomA52j7S50dhANQtjBUnT9-Z2bD22C4A]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: ed448
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJFZERTQSJ9.eyJpc3MiOiJlZDQ0OCIsImV4cCI6NDEwMjQ0NDgwMH0.gOaVAg9xjCWRkP9LXqwd_73gDrJ4MR0za-L5blhEM6YQ1kyVD9T4Ha2RkJifIRU92xscJ5jHS1-AmN4C0z7GZxFPbwG5CyS1Q5RVqM9L_qx4OVJK_CmL6acEomA52j7S50dhANQtjBUnT9-Z2bD22C4A]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Invalid signature
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJiYWQtYmFzZTY0IiwiZXhwIjo0MTAyNDQ0ODAwfQ.uaN9PnV3ZiNYEN50uqxzUaOuDwPjxBB52j4LjMXgKZg]
+    expect:
+      response:
+        status: 401
+        json:
+          message: Invalid key/secret
+        headers:
+          equals:
+            www-authenticate: Bearer error="invalid_token"
+      upstream:
+        count: 0

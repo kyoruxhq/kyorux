@@ -1,0 +1,6 @@
+GET /api/v1/users?id=1 HTTP/1.1
+Host: Example.COM:8000
+X-Forwarded-For: 10.0.0.1, 192.168.1.1
+X-Forwarded-Host: evil
+
+[::1]:443 10.0.0.0/8 x-forwarded-for

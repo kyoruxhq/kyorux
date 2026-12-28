@@ -1,0 +1,18 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - methods:
+    - POST
+    name: incoming
+    paths:
+    - /incoming
+    plugins:
+    - config:
+        http_method: PUT
+        replace:
+          uri: "/v2/t\xE9st%2Fvalue"
+      name: request-transformer
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/service

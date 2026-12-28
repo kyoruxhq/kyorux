@@ -1,0 +1,50 @@
+id: rate-limiting-redis-failure
+description: Redis usage errors bypass limiting by default and return 500 in strict mode.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: does not work if an error occurs / keeps working if an error occurs
+requires: [http, router]
+normalize:
+  response_json: [/request_id]
+config:
+  _format_version: '3.0'
+  services:
+    - name: redis-failure
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: tolerant
+          protocols: [http]
+          paths: [/tolerant]
+          plugins:
+            - name: rate-limiting
+              config:
+                policy: redis
+                day: 1
+                redis: {host: 127.0.0.1, port: 0, timeout: 100}
+        - name: strict
+          protocols: [http]
+          paths: [/strict]
+          plugins:
+            - name: rate-limiting
+              config:
+                policy: redis
+                day: 1
+                fault_tolerant: false
+                redis: {host: 127.0.0.1, port: 0, timeout: 100}
+steps:
+  - request: {method: GET, target: /tolerant}
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          absent: [ratelimit-limit, ratelimit-remaining, ratelimit-reset, x-ratelimit-limit-day, x-ratelimit-remaining-day]
+      upstream: {count: 1, method: GET, target: /}
+  - request: {method: GET, target: /strict}
+    expect:
+      response:
+        status: 500
+        json: {message: An unexpected error occurred, request_id: volatile}
+        headers:
+          absent: [ratelimit-limit, ratelimit-remaining, ratelimit-reset, x-ratelimit-limit-day, x-ratelimit-remaining-day]
+      upstream: {count: 0}

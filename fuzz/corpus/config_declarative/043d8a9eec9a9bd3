@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: documents
+  routes:
+  - headers:
+      x-region:
+      - ~*(?<=region-)east
+    name: published
+    paths:
+    - ~/drafts/[0-9]+(?=/published)
+  url: http://${ECHO_HOST}:${ECHO_PORT}/documents

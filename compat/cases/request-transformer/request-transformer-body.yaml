@@ -1,0 +1,59 @@
+id: request-transformer-body
+description: Transform JSON, form and multipart fields in Lua order and keep malformed JSON intact.
+source:
+  path: spec/03-plugins/36-request-transformer/02-access_spec.lua
+  scenario: Ordered body operations and multipart append exception
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+      plugins:
+        - name: request-transformer
+          config:
+            remove: {body: [drop]}
+            rename: {body: ['old:new']}
+            replace: {body: ['new:$(headers.x)']}
+            add: {body: ['new:default']}
+            append: {body: ['new:last']}
+steps:
+  - request:
+      method: POST
+      target: /request
+      headers: [[content-type, 'application/json; charset=utf-8'], [x, first]]
+      body: '{"old":"value","drop":1}'
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        body: '{"new":["first","last"]}'
+        headers: {equals: {Content-Length: '24', Content-Type: 'application/json; charset=utf-8'}}
+  - request:
+      method: POST
+      target: /request
+      headers: [[content-type, application/x-www-form-urlencoded], [x, first]]
+      body: old=value&drop=1
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, body: 'new=first&new=last'}
+  - request:
+      method: POST
+      target: /request
+      headers: [[content-type, 'multipart/form-data; boundary=xyz'], [x, first]]
+      body: "--xyz\r\nContent-Disposition: form-data; name=\"old\"\r\n\r\nvalue\r\n--xyz--\r\n"
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        body: "--xyz\r\nContent-Disposition: form-data; name=\"new\"\r\n\r\nfirst\r\n--xyz--\r\n"
+  - request:
+      method: POST
+      target: /request
+      headers: [[content-type, application/json]]
+      body: '{invalid'
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, body: '{invalid'}

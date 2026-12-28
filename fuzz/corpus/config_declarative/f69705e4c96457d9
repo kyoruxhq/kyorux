@@ -1,0 +1,35 @@
+_format_version: '3.0'
+services:
+- host: ${ECHO_HOST}
+  name: echo
+  port: ${ECHO_PORT}
+  routes:
+  - name: fixed
+    paths:
+    - /fixed
+    plugins:
+    - config:
+        location: https://example.com/old?old=value
+      name: redirect
+  - name: incoming
+    paths:
+    - /incoming
+    plugins:
+    - config:
+        keep_incoming_path: true
+        location: https://EXAMPLE.COM:443/old?old=value#fragment
+        status_code: 302
+      name: redirect
+  - name: chained
+    paths:
+    - /chained
+    plugins:
+    - config:
+        replace:
+          querystring:
+          - keep:rewritten
+      name: request-transformer
+    - config:
+        keep_incoming_path: true
+        location: https://example.com
+      name: redirect

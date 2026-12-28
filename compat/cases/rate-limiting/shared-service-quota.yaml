@@ -1,0 +1,43 @@
+id: shared-service-quota
+description: A local response consumes the same service quota as a proxied request on a fresh connection.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: blocks if exceeding limit (single ip), adapted to two routes on one service
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: shared
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      plugins:
+        - name: rate-limiting
+          config: {policy: local, limit_by: ip, year: 2}
+      routes:
+        - name: proxied
+          paths: [/proxied]
+        - name: local
+          paths: [/local]
+          plugins:
+            - name: request-termination
+              config: {status_code: 418}
+# Let the oracle's zero-delay increment timer finish before reconnecting.
+step_interval_ms: 100
+steps:
+  - request: {method: GET, target: /proxied}
+    expect:
+      response:
+        status: 200
+        headers: {equals: {ratelimit-remaining: '1'}}
+      upstream: {count: 1, method: GET, target: /}
+  - request: {method: GET, target: /local}
+    expect:
+      response:
+        status: 418
+        headers: {equals: {ratelimit-remaining: '0'}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /proxied}
+    expect:
+      response:
+        status: 429
+        headers: {present: [retry-after]}
+      upstream: {count: 0}

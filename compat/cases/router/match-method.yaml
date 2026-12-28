@@ -1,0 +1,41 @@
+id: match-method
+description: Forward POST while rejecting DELETE on the same path.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: restricts an route to its methods if specified
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: post
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: post
+          protocols: [http]
+          paths: [/post, /put]
+          methods: [POST, PUT]
+          strip_path: true
+steps:
+  - request:
+      method: POST
+      target: /post
+      headers:
+        - [content-type, text/plain]
+      body: payload
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: POST
+        target: /
+        body: payload
+  - request:
+      method: DELETE
+      target: /post
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

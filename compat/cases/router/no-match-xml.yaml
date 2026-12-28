@@ -1,0 +1,37 @@
+id: no-match-xml
+description: Render an unmatched route as application/xml with the request ID in the body.
+source:
+  path: spec/02-integration/05-proxy/12-error_default_type_spec.lua
+  scenario: Accept header modified Content-Type / application/xml (built-in template on a routing error)
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: matched
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: matched
+          protocols: [http]
+          hosts: [matched.test]
+normalize:
+  response_body_request_id: true
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, inexistent.com]
+        - [Accept, application/xml]
+    expect:
+      response:
+        status: 404
+        body: |
+          <?xml version="1.0" encoding="UTF-8"?>
+          <error>
+            <message>no Route matched with those values</message>
+            <requestid>${REQUEST_ID}</requestid>
+          </error>
+        headers:
+          equals:
+            content-type: application/xml; charset=utf-8
+      upstream: {count: 0}

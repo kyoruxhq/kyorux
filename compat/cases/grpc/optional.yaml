@@ -1,0 +1,64 @@
+id: grpc-optional
+description: Preserve absent and explicit false proto3 optional fields in JSON and protobuf.
+source:
+  path: spec/01-unit/32-kyorux/05-grpc_proto3_optional_spec.lua
+  scenario: Preserve absent and explicit false proto3 optional fields in JSON and protobuf.
+requires: [http, router]
+grpc: {}
+config:
+  _format_version: "3.0"
+  services:
+    - name: rpc
+      url: "grpc://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: rest
+          paths: [/v1]
+          plugins:
+            - name: grpc-gateway
+              config: {proto: "${PROTO_DIR}/echo.proto"}
+        - name: web
+          paths: [/web]
+          plugins:
+            - name: grpc-web
+              config:
+                pass_stripped_path: true
+                allow_origin_header: https://app.example
+                proto: "${PROTO_DIR}/echo.proto"
+        - name: json
+          paths: [/compat.Json]
+          plugins:
+            - name: grpc-web
+              config: {proto: "${PROTO_DIR}/json.proto"}
+steps:
+  - request:
+      method: POST
+      target: /v1/echo
+      headers: [[Content-Type, application/json]]
+      body: '{}'
+    expect:
+      response: {status: 200, json: {enabled: false}}
+      upstream: {count: 1, body_base64: "AAAAAAA="}
+  - request:
+      method: POST
+      target: /v1/echo
+      headers: [[Content-Type, application/json]]
+      body: '{"active":false}'
+    expect:
+      response: {status: 200, json: {active: false, _active: active}}
+      upstream: {count: 1, body_base64: "AAAAAAIYAA=="}
+  - request:
+      method: POST
+      target: /web/compat.Echo/Echo
+      headers: [[Content-Type, application/json]]
+      body: '{}'
+    expect:
+      response: {status: 200, json: {enabled: false}}
+      upstream: {count: 1, body_base64: "AAAAAAA="}
+  - request:
+      method: POST
+      target: /web/compat.Echo/Echo
+      headers: [[Content-Type, application/json]]
+      body: '{"active":false}'
+    expect:
+      response: {status: 200, json: {active: false, _active: active}}
+      upstream: {count: 1, body_base64: "AAAAAAIYAA=="}

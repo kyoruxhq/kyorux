@@ -1,0 +1,28 @@
+id: missing-proxy-error-template
+description: Fall back to the built-in page when a configured template file is missing.
+source:
+  path: spec/02-integration/05-proxy/12-error_default_type_spec.lua
+  scenario: Custom error template read failure
+requires: [http, router]
+kong_conf: |
+  error_template_json = ${ERROR_TEMPLATE_DIR}/missing.json
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/echo]
+normalize:
+  response_body_request_id: true
+steps:
+  - request: {method: GET, target: /missing, headers: [[Accept, application/json]]}
+    expect:
+      response:
+        status: 404
+        body: |-
+          {
+            "message":"no Route matched with those values",
+            "request_id":"${REQUEST_ID}"
+          }
+      upstream: {count: 0}

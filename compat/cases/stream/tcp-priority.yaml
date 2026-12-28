@@ -1,0 +1,27 @@
+id: stream-tcp-priority
+description: Route TCP by destination port and prefer the route with both source and destination constraints.
+source:
+  path: spec/02-integration/05-proxy/28-stream_plugins_triggering_spec.lua
+  scenario: TCP proxying to a destination-port route
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: general
+      url: 'tcp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}'
+      routes:
+        - name: destination
+          protocols: [tcp]
+          destinations: [{port: '${STREAM_PORT}'}]
+    - name: specific
+      url: 'tcp://${ECHO_HOST}:${STREAM_BACKEND_2_PORT}'
+      routes:
+        - name: source-and-destination
+          protocols: [tcp]
+          sources: [{ip: 0.0.0.0/0}]
+          destinations: [{port: '${STREAM_PORT}'}]
+stream:
+  listen: tcp
+  backends: [tcp, tcp]
+  exchanges:
+    - {send: hello from TCP, backend: 2}

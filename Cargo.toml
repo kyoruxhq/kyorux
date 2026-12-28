@@ -1,0 +1,109 @@
+[workspace]
+resolver = "3"
+exclude = ["fuzz", "sdk"]
+members = [
+    "crates/kyorux",
+    "crates/kyorux-config",
+    "crates/kyorux-pdk",
+    "crates/kyorux-plugins",
+    "crates/kyorux-proxy",
+    "crates/kyorux-router",
+    "crates/kyorux-session",
+    "crates/kyorux-test-support",
+    "crates/kyorux-wasm",
+    "tools/kyorux-bench",
+    "tools/kyorux-compat",
+    "tools/kyorux-config-coverage",
+]
+
+[workspace.package]
+version = "2.0.0-beta.5"
+edition = "2024"
+rust-version = "1.100.1"
+license = "Apache-2.0"
+repository = "https://github.com/kyoruxhq/kyorux-gateway"
+publish = false
+
+[workspace.dependencies]
+anyhow = "1"
+arc-swap = "1"
+async-trait = "0.1"
+atc-router = { git = "https://github.com/Kong/atc-router", rev = "ffd11db657115769bf94f0c4f915f98300bc26b6", default-features = false }
+base64 = "0.22"
+bytes = "1"
+memchr = "2"
+clap = { version = "4", features = ["derive", "env"] }
+# Isolate stock zlib from Pingora's zlib-ng feature. Same flate2 1.1.11 source.
+flate2 = { git = "https://github.com/rust-lang/flate2-rs", rev = "cd06529164c5447958f309e649ffe6c9d6329865", default-features = false, features = ["zlib"] }
+form_urlencoded = "1"
+futures-util = "0.3"
+hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
+http = "1"
+http-body-util = "0.1"
+httpdate = "1"
+httparse = "1"
+hyper = { version = "1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+kyorux-config = { path = "crates/kyorux-config" }
+kyorux-pdk = { path = "crates/kyorux-pdk" }
+kyorux-plugins = { path = "crates/kyorux-plugins" }
+kyorux-proxy = { path = "crates/kyorux-proxy" }
+kyorux-router = { path = "crates/kyorux-router" }
+kyorux-session = { path = "crates/kyorux-session" }
+kyorux-test-support = { path = "crates/kyorux-test-support" }
+ldap3 = { version = "0.12.1", default-features = false, features = ["tls-native"] }
+lru = "0.18"
+md5 = "0.8"
+mlua = { version = "0.12.3", default-features = false, features = ["luajit", "vendored", "serde"] }
+nix = { version = "0.31", default-features = false, features = ["net", "uio"] }
+mimalloc = { version = "0.1.52", features = ["no_thp"] }
+native-tls = "0.2"
+multer = "3"
+openssl = "0.10"
+postgres-openssl = "0.5"
+opentelemetry-proto = { version = "0.31", default-features = false, features = ["gen-tonic-messages", "trace", "logs"] }
+percent-encoding = "2"
+pingora-error = { version = "=0.9.1", default-features = false }
+pingora-core = { version = "=0.9.1", default-features = false, features = ["openssl"] }
+pingora-http = { version = "=0.9.1", default-features = false }
+pingora-proxy = { version = "=0.9.1", default-features = false, features = ["openssl"] }
+proptest = { version = "1.11", default-features = false, features = ["std"] }
+prost = "0.14"
+prost-reflect = { version = "0.16.5", features = ["serde"] }
+protox = "0.10"
+redis = { version = "1", default-features = false, features = ["tokio-comp"] }
+regex = "1"
+pcre2 = "0.2.11"
+regex-syntax = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+sha1_smol = "1"
+socket2 = { version = "0.6", features = ["all"] }
+subtle = "2"
+tempfile = "3"
+thiserror = "2"
+roxmltree = "0.21"
+time = { version = "0.3", features = ["local-offset"] }
+tokio = { version = "1", default-features = false }
+tokio-openssl = "0.6"
+tokio-postgres = { version = "0.7", features = ["with-serde_json-1", "with-uuid-1"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+uuid = { version = "1", features = ["serde", "v4", "v5"] }
+xxhash-rust = { version = "0.8", features = ["xxh32"] }
+zeroize = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+# `fuzzing` is set by cargo-fuzz; see fuzz/README.md.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "fat"
+panic = "unwind"

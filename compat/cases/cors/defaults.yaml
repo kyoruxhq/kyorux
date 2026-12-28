@@ -1,0 +1,51 @@
+id: cors-defaults
+description: Use wildcard defaults and distinguish preflight from ordinary OPTIONS.
+source:
+  path: spec/03-plugins/13-cors/01-access_spec.lua
+  scenario: gives appropriate defaults and proxies a non-preflight OPTIONS request
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: cors
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: cors
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: cors
+steps:
+  - request:
+      method: OPTIONS
+      target: /request
+      headers: [[Origin, 'https://example.test'], [Access-Control-Request-Method, GET]]
+    expect:
+      response:
+        status: 200
+        body: ''
+        headers:
+          equals:
+            content-length: '0'
+            access-control-allow-origin: '*'
+            access-control-allow-methods: GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS,TRACE,CONNECT
+          absent: [vary, access-control-allow-headers, access-control-expose-headers, access-control-allow-credentials, access-control-max-age, access-control-allow-private-network]
+      upstream:
+        count: 0
+  - request:
+      method: OPTIONS
+      target: /request
+      headers: [[Origin, 'https://example.test']]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            access-control-allow-origin: '*'
+          absent: [vary, access-control-allow-methods, access-control-allow-headers]
+      upstream:
+        count: 1
+        method: OPTIONS
+        target: /request

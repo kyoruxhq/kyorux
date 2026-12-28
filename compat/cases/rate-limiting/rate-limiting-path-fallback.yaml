@@ -1,0 +1,36 @@
+id: rate-limiting-path-fallback
+description: Use one client IP quota for path mismatches and a separate quota for the configured path.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: Rate limiting by path with the default client-IP fallback.
+requires: [http, router, rate-limiting-local]
+config:
+  _format_version: '3.0'
+  services:
+    - name: orders
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: orders
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: rate-limiting
+          config:
+            policy: local
+            limit_by: path
+            path: /orders
+            day: 1
+step_interval_ms: 100
+steps:
+  - request: {method: GET, target: /catalog}
+    expect:
+      response: {status: 200, headers: {equals: {ratelimit-remaining: '0'}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: /account}
+    expect:
+      response: {status: 429}
+      upstream: {count: 0}
+  - request: {method: GET, target: /orders}
+    expect:
+      response: {status: 200, headers: {equals: {ratelimit-remaining: '0'}}}
+      upstream: {count: 1}

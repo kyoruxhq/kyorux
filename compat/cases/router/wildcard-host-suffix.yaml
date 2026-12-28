@@ -1,0 +1,39 @@
+id: wildcard-host-suffix
+description: Match a hostname suffix when the wildcard is leftmost.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: '[wildcard host] / matches leftmost wildcards'
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: suffix
+      url: http://${ECHO_HOST}:${ECHO_PORT}/matched
+      routes:
+        - name: suffix
+          protocols: [http]
+          hosts: ['*.route.com']
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, foo.route.com]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, route.com]
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

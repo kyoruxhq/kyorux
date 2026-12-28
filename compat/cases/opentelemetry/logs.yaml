@@ -1,0 +1,45 @@
+id: opentelemetry-logs
+description: Logs alone leave trace headers untouched even with sampling and a response header configured.
+source:
+  path: spec/03-plugins/37-opentelemetry/04-exporter_spec.lua
+  scenario: logs without traces
+requires: [http, router]
+step_interval_ms: 1000
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: logs
+          paths: [/logs]
+          plugins:
+            - name: post-function
+              config:
+                access: ['kong.log.warn("collector probe")']
+            - name: opentelemetry
+              config:
+                logs_endpoint: http://${ECHO_HOST}:${ECHO_PORT}/v1/logs
+                headers: {X-Collector: logs}
+                queue: {max_batch_size: 200, max_coalescing_delay: 0.2}
+                http_response_header_for_traceid: X-Trace
+                sampling_rate: 1
+        - name: check
+          paths: [/check]
+          plugins:
+            - name: request-termination
+              config: {status_code: 418, body: local}
+steps:
+  - request: {method: GET, target: /logs}
+    expect:
+      response: {status: 200, headers: {absent: [X-Trace]}}
+      upstream: {count: 1, headers: {absent: [traceparent]}}
+  - request: {method: GET, target: /check}
+    expect:
+      response: {status: 418, body: local}
+      upstream:
+        count: 1
+        method: POST
+        target: /v1/logs
+        headers:
+          equals: {Content-Type: application/x-protobuf, X-Collector: logs}

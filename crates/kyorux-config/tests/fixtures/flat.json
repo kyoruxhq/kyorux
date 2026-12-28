@@ -1,0 +1,27 @@
+{
+  "_format_version": "3.0",
+  "plugins": [
+    {
+      "name": "custom-plugin",
+      "route": "items",
+      "service": "3b142c14-8ceb-4ae3-9343-acd77663e4eb",
+      "consumer": "client",
+      "config": {"<<": "literal", "text": "\ud83d\ude80"}
+    }
+  ],
+  "routes": [
+    {
+      "name": "items",
+      "id": "050e8a65-f67b-48ff-a7df-da4e0ea4f76d",
+      "service": {"id": "3b142c14-8ceb-4ae3-9343-acd77663e4eb"},
+      "headers": {"X-Region": ["north", "~*west[0-9]"]}
+    },
+    {"paths": ["/second"], "service": "api"},
+    {"paths": ["/standalone"]}
+  ],
+  "keyauth_credentials": [
+    {"key": "sample-key", "consumer": {"id": "a1d112b3-fc52-474c-b8ad-81d8093abb78"}}
+  ],
+  "consumers": [{"username": "client", "id": "a1d112b3-fc52-474c-b8ad-81d8093abb78"}],
+  "services": [{"name": "api", "id": "3b142c14-8ceb-4ae3-9343-acd77663e4eb", "host": "local"}]
+}

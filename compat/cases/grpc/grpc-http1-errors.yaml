@@ -1,0 +1,33 @@
+id: grpc-http1-errors
+description: HTTP/1 protocol and content-type errors
+source:
+  path: spec/02-integration/05-proxy/19-grpc_proxy_spec.lua
+  scenario: HTTP/1 protocol and content-type errors
+requires: [http, router]
+grpc: {}
+config:
+  _format_version: "3.0"
+  services:
+    - name: rpc
+      url: "grpc://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: proxy
+          protocols: [grpc, grpcs]
+          paths: [/grpc]
+normalize:
+  response_json: [/request_id]
+steps:
+  - request:
+      method: POST
+      target: /grpc
+      headers: [[Content-Type, application/grpc]]
+    expect:
+      response:
+        status: 426
+        headers: {equals: {upgrade: HTTP/2}}
+        json: {message: "Please use HTTP2 protocol"}
+      upstream: {count: 0}
+  - request: {method: GET, target: /grpc}
+    expect:
+      response: {status: 415, json: {message: "Non-gRPC request matched gRPC route"}}
+      upstream: {count: 0}

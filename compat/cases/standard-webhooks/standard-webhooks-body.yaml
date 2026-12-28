@@ -1,0 +1,43 @@
+id: standard-webhooks-body
+description: Verify a v1 signature over the event ID, a future timestamp and the exact payload.
+source:
+  path: spec/03-plugins/44-standard-webhooks/02-integration_spec.lua
+  scenario: Accept correct signature and reject tampered or missing data
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+      plugins:
+        - name: standard-webhooks
+          config: {secret_v1: client-secret}
+steps:
+  - request:
+      method: POST
+      target: /event
+      headers:
+        - [webhook-id, event]
+        - [webhook-timestamp, '4102444800']
+        - [webhook-signature, 'v1,0ef+keatAFF7ygea515ZBVHtUDmge/zSAaFFfgSDHuw=']
+      body: hello
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, body: hello}
+  - request:
+      method: POST
+      target: /event
+      headers:
+        - [webhook-id, event]
+        - [webhook-timestamp, '4102444800']
+        - [webhook-signature, 'v1,0ef+keatAFF7ygea515ZBVHtUDmge/zSAaFFfgSDHuw=']
+      body: changed
+    expect:
+      response: {status: 400, json: {message: Bad request}}
+      upstream: {count: 0}
+  - request: {method: POST, target: /event, body: hello}
+    expect:
+      response: {status: 400}
+      upstream: {count: 0}

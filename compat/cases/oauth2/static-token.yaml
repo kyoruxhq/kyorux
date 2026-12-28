@@ -1,0 +1,88 @@
+id: oauth2-static-token
+description: Authenticate a declarative token on a DB-less node and reject its refresh write.
+source:
+  path: spec/02-integration/03-db/08-declarative_spec.lua
+  scenario: Read preloaded OAuth2 tokens through the DB-less DAO
+requires: [http, router]
+kong_conf: |
+  trusted_ips = 0.0.0.0/0, ::/0
+config:
+  _format_version: '3.0'
+  services:
+    - id: 00000000-0000-4000-8000-000000000051
+      name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/protected]
+          plugins:
+            - name: oauth2
+              config:
+                provision_key: provision-fixture
+                enable_authorization_code: true
+                accept_http_if_already_terminated: true
+  consumers:
+    - username: test
+      oauth2_credentials:
+        - id: 00000000-0000-4000-8000-000000000052
+          name: Static Client
+          client_id: fixture
+          client_secret: fixture-secret
+          redirect_uris: [https://example.test/finish]
+          oauth2_tokens:
+            - service: 00000000-0000-4000-8000-000000000051
+              access_token: fixture-access
+              refresh_token: fixture-refresh
+              authenticated_userid: fixture-user
+              expires_in: 0
+            - service: 00000000-0000-4000-8000-000000000051
+              access_token: expired-access
+              created_at: 1700000000
+              expires_in: 1
+          oauth2_authorization_codes:
+            - service: 00000000-0000-4000-8000-000000000051
+              code: fixture-code
+              authenticated_userid: fixture-user
+steps:
+  - request:
+      method: GET
+      target: /protected/resource
+      headers: [[Authorization, Bearer fixture-access]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        target: /resource
+        headers:
+          equals:
+            x-consumer-username: test
+            x-credential-identifier: fixture
+            x-authenticated-userid: fixture-user
+          absent: [authorization]
+  - request:
+      method: GET
+      target: /protected/resource?access_token=expired-access
+    expect:
+      response:
+        status: 401
+        json: {error: invalid_token, error_description: The access token is invalid or has expired}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /protected/oauth2/token
+      headers: [[X-Forwarded-Proto, https], [Content-Type, application/x-www-form-urlencoded]]
+      body: grant_type=refresh_token&client_id=fixture&client_secret=fixture-secret&refresh_token=fixture-refresh
+    expect:
+      response:
+        status: 500
+        json: {message: An unexpected error occurred}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /protected/oauth2/token
+      headers: [[X-Forwarded-Proto, https], [Content-Type, application/x-www-form-urlencoded]]
+      body: grant_type=authorization_code&client_id=fixture&client_secret=fixture-secret&code=fixture-code
+    expect:
+      response:
+        status: 500
+        json: {message: An unexpected error occurred}
+      upstream: {count: 0}

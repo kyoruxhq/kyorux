@@ -1,0 +1,29 @@
+id: serverless-functions-on
+description: Expose ordinary Lua libraries in trusted mode.
+source:
+  path: spec/01-unit/20-sandbox_spec.lua
+  scenario: module loading with untrusted_lua on
+requires: [http, router]
+kong_conf: |
+  untrusted_lua = on
+config:
+  _format_version: '3.0'
+  routes:
+    - name: trusted
+      paths: [/trusted]
+      plugins:
+        - name: post-function
+          config:
+            access:
+              - |
+                local bit = require "bit"
+                return kong.response.exit(200, {
+                  flags = bit.bor(1, 2),
+                  io_available = type(io.open) == "function",
+                  value = loadstring("return 5")()
+                })
+steps:
+  - request: {method: GET, target: /trusted}
+    expect:
+      response: {status: 200, json: {flags: 3, io_available: true, value: 5}}
+      upstream: {count: 0}

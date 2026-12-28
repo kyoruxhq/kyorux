@@ -1,0 +1,74 @@
+id: ldap-challenge
+description: Exercise the LDAP challenge and anonymous fallback without contacting a directory.
+source:
+  path: spec/03-plugins/20-ldap-auth/01-access_spec.lua
+  scenario: Missing credentials, wrong format, custom scheme, realm and anonymous username
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: directory
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/auth]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: localhost, base_dn: dc=test, attribute: cn}
+        - name: custom
+          protocols: [http]
+          paths: [/custom]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: localhost, base_dn: dc=test, attribute: uid, header_type: Basic, realm: staff}
+        - name: anonymous
+          protocols: [http]
+          paths: [/anonymous]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: localhost, base_dn: dc=test, attribute: cn, anonymous: guest}
+        - name: missing
+          protocols: [http]
+          paths: [/missing]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: localhost, base_dn: dc=test, attribute: cn, anonymous: missing}
+        - name: unavailable
+          protocols: [http]
+          paths: [/unavailable]
+          plugins:
+            - name: ldap-auth
+              config: {ldap_host: 127.0.0.1, ldap_port: 1, base_dn: dc=test, attribute: cn}
+  consumers: [{username: guest}]
+steps:
+  - request: {method: GET, target: /auth}
+    expect: &challenge
+      response: {status: 401, json: {message: Unauthorized}, headers: {equals: {www-authenticate: LDAP}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /auth, headers: [[Authorization, LDAP dXNlcjo=]]}
+    expect: *challenge
+  - request: {method: GET, target: /auth, headers: [[Proxy-Authorization, LDAP dXNlcg==]]}
+    expect: *challenge
+  - request: {method: GET, target: /auth, headers: [[Authorization, LDAP %invalid]]}
+    expect: *challenge
+  - request: {method: GET, target: /custom, headers: [[Authorization, Bearer opaque]]}
+    expect:
+      response: {status: 401, json: {message: Unauthorized}, headers: {equals: {www-authenticate: 'Basic realm="staff"'}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /anonymous, headers: [[Authorization, Bearer opaque]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: guest, x-anonymous-consumer: 'true', authorization: Bearer opaque}
+          absent: [x-credential-identifier]
+  - request: {method: GET, target: /missing}
+    expect:
+      response: {status: 500, json: {message: "anonymous consumer missing is configured but doesn't exist"}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /unavailable, headers: [[Authorization, LDAP dXNlcjpwYXNz]]}
+    expect:
+      response: {status: 500, json: {message: An unexpected error occurred}}
+      upstream: {count: 0}

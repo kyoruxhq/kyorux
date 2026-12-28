@@ -1,0 +1,36 @@
+id: request-termination-default
+description: Return the default 503 message or the plugin's default message for 404.
+source:
+  path: spec/03-plugins/14-request-termination/02-access_spec.lua
+  scenario: status code and message / default status code and message, status code with default message
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: termination
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: unavailable
+          paths: [/unavailable]
+          plugins:
+            - name: request-termination
+              config: {}
+        - name: missing
+          paths: [/missing]
+          plugins:
+            - name: request-termination
+              config: {status_code: 404}
+steps:
+  - request: {method: GET, target: /unavailable}
+    expect:
+      response:
+        status: 503
+        json: {message: Service unavailable}
+        headers:
+          equals:
+            content-type: application/json; charset=utf-8
+      upstream: {count: 0}
+  - request: {method: GET, target: /missing}
+    expect:
+      response: {status: 404, json: {message: Not found}}
+      upstream: {count: 0}

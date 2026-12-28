@@ -1,0 +1,21 @@
+{
+  "_format_version": "3.0",
+  "services": [
+    {
+      "name": "mock",
+      "url": "http://upstream:8080",
+      "routes": [
+        {"name": "open", "paths": ["/open"]},
+        {"name": "key", "paths": ["/key"], "plugins": [{"name": "key-auth"}]},
+        {
+          "name": "full",
+          "paths": ["/full"],
+          "plugins": [
+            {"name": "key-auth"},
+            {"name": "rate-limiting", "config": {"second": 1000000, "policy": "local"}}
+          ]
+        }
+      ]
+    }
+  ]
+}

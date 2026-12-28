@@ -1,0 +1,29 @@
+id: access-log-proxy-redacted
+description: Proxy access logs use the normalized path and omit credentials in the query.
+source:
+  path: spec/02-integration/05-proxy/90-kyorux_access_log_spec.lua
+  scenario: proxy log has the path but not the query string
+requires: [http, router]
+kong_conf: |
+  proxy_access_log = logs/compat-access.log
+access_log:
+  file: logs/compat-access.log
+  lines:
+    - '@client@ - - [@time@] "GET /logged/a/b HTTP/1.1" 204 0 "-" "compat-client" kong_request_id: "@id@"'
+config:
+  _format_version: '3.0'
+  routes:
+  - name: logging
+    paths: [/logged]
+    plugins:
+    - name: request-termination
+      config: {status_code: 204}
+steps:
+- request:
+    method: GET
+    target: /logged//./%61%2Fb?apikey=private-query
+    headers:
+    - [User-Agent, compat-client]
+  expect:
+    response: {status: 204}
+    upstream: {count: 0}

@@ -1,0 +1,36 @@
+id: request-size-limiting-chunked
+description: Limit decoded chunk bytes before proxying, including in Content-Length-required mode.
+source:
+  path: spec/03-plugins/12-request-size-limiting/01-access_spec.lua
+  scenario: missing Content-Length reads the body and chunked transfer bypasses the 411 condition
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      host: "${ECHO_HOST}"
+      port: "${ECHO_PORT}"
+      routes:
+        - name: default
+          paths: [/default]
+          plugins:
+            - name: request-size-limiting
+              config: { allowed_payload_size: 4, size_unit: bytes }
+        - name: strict
+          paths: [/strict]
+          plugins:
+            - name: request-size-limiting
+              config: { allowed_payload_size: 4, size_unit: bytes, require_content_length: true }
+steps:
+  - request: { method: POST, target: /default, chunks: [a, bcd] }
+    expect: { response: { status: 200 }, upstream: { count: 1, body: abcd } }
+  - request: { method: POST, target: /default, chunks: [ab, cde] }
+    expect: { response: { status: 413, json: { message: Request size limit exceeded } }, upstream: { count: 0 } }
+  - request: { method: POST, target: /strict, chunks: [abcd] }
+    expect: { response: { status: 200 }, upstream: { count: 1, body: abcd } }
+  - request:
+      method: POST
+      target: /strict
+      headers: [[Expect, 100-continue]]
+      chunks: [abcde]
+    expect: { response: { status: 417, json: { message: Request size limit exceeded } }, upstream: { count: 0 } }

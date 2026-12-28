@@ -1,0 +1,44 @@
+id: oidc-preflight-headers
+description: Clear configured identity and token destinations from a skipped preflight.
+source:
+  path: spec/03-plugins/46-kyorux-oidc/03-access_spec.lua
+  scenario: Clear configured destinations on a skipped preflight.
+requires: [http, router, kyorux-oidc]
+config:
+  _format_version: '3.0'
+  services:
+    - name: api
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: api
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: kyorux-oidc
+          config:
+            issuer: https://issuer.test
+            audiences: [api]
+            ssl_verify: false
+            discovery_url: ${OIDC_PROVIDER}/.well-known/openid-configuration
+            run_on_preflight: false
+            forward_access_token: X-Forwarded-Access
+            forward_id_token: X-Forwarded-Identity
+            upstream_headers:
+              - {header: X-Account-Name, claim: sub}
+steps:
+  - request:
+      method: OPTIONS
+      target: /api
+      headers:
+        - [X-Account-Name, demo]
+        - [x-account-name, second]
+        - [X-FORWARDED-ACCESS, sample]
+        - [x-forwarded-identity, sample]
+        - [X-Request-Type, preflight]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-request-type: preflight}
+          absent: [x-account-name, x-forwarded-access, x-forwarded-identity]

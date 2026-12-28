@@ -1,0 +1,29 @@
+id: stream-tls-passthrough
+description: Select TLS passthrough by SNI and forward the original handshake to a TCP service.
+source:
+  path: spec/02-integration/05-proxy/31-stream_tls_spec.lua
+  scenario: stream TLS routing to an upstream with SNI
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: raw-tls-backend
+      url: 'tcp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}'
+      routes:
+        - name: passthrough
+          protocols: [tls_passthrough]
+          snis: [pass.example]
+          destinations: [{port: '${STREAM_PORT}'}]
+    - name: plain-backend
+      url: 'tcp://${ECHO_HOST}:${STREAM_BACKEND_2_PORT}'
+      routes:
+        - name: terminate
+          protocols: [tls]
+          snis: ['*.example']
+stream:
+  listen: tls
+  backends: [tls, tcp]
+  exchanges:
+    - {send: forward ciphertext, sni: pass.example, backend: 1, upstream_sni: pass.example}
+    - {send: forward plaintext, sni: alternate.example, backend: 2}
+    - {send: unmatched, sni: absent.test}

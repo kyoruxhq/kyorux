@@ -1,0 +1,142 @@
+id: otel-extract-formats
+description: Translate Zipkin, Jaeger, OpenTracing, X-Ray, GCP and Datadog context into W3C.
+source:
+  path: spec/01-unit/26-observability/02-propagation_strategies_spec.lua
+  scenario: extract context in different formats, normalize trace IDs and propagate baggage
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: trace-formats
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+          protocols: [http]
+          strip_path: false
+      plugins:
+        - name: opentelemetry
+          config:
+            traces_endpoint: http://127.0.0.1:4318/v1/traces
+            http_response_header_for_traceid: X-Trace
+            propagation:
+              extract: [b3, jaeger, ot, aws, gcp, datadog]
+              clear: [b3, uber-trace-id, ot-tracer-traceid, x-amzn-trace-id, x-cloud-trace-context, x-datadog-trace-id]
+              inject: [w3c, jaeger]
+              default_format: w3c
+steps:
+  - request:
+      method: GET
+      target: /b3
+      headers:
+        - [b3, 8448eb211c80319c-b7ad6b7169203331-1]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            x-trace: '00000000000000008448eb211c80319c'
+      upstream:
+        count: 1
+        method: GET
+        target: /b3
+        headers:
+          absent: [b3]
+          present: [traceparent, uber-trace-id]
+  - request:
+      method: GET
+      target: /jaeger
+      headers:
+        - [uber-trace-id, '8448eb211c80319c:b7ad6b7169203331:0:1']
+        - [uberctx-project, trace]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            x-trace: '00000000000000008448eb211c80319c'
+      upstream:
+        count: 1
+        method: GET
+        target: /jaeger
+        headers:
+          present: [traceparent, uber-trace-id]
+          equals:
+            uberctx-project: trace
+  - request:
+      method: GET
+      target: /ot
+      headers:
+        - [ot-tracer-traceid, 0af7651916cd43dd8448eb211c80319c]
+        - [ot-tracer-spanid, b7ad6b7169203331]
+        - [ot-baggage-example, 'a%2Bb+c']
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            x-trace: 0af7651916cd43dd8448eb211c80319c
+      upstream:
+        count: 1
+        method: GET
+        target: /ot
+        headers:
+          present: [traceparent, uber-trace-id]
+          absent: [ot-tracer-traceid]
+          equals:
+            uberctx-example: a%2Bb%20c
+  - request:
+      method: GET
+      target: /aws
+      headers:
+        - [x-amzn-trace-id, 'Root=1-0af76519-16cd43dd8448eb211c80319c;Parent=b7ad6b7169203331;Sampled=1']
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            x-trace: 0af7651916cd43dd8448eb211c80319c
+      upstream:
+        count: 1
+        method: GET
+        target: /aws
+        headers:
+          present: [traceparent, uber-trace-id]
+          absent: [x-amzn-trace-id]
+  - request:
+      method: GET
+      target: /gcp
+      headers:
+        - [x-cloud-trace-context, '0af7651916cd43dd8448eb211c80319c/13235353014750950193;o=1']
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            x-trace: 0af7651916cd43dd8448eb211c80319c
+      upstream:
+        count: 1
+        method: GET
+        target: /gcp
+        headers:
+          present: [traceparent, uber-trace-id]
+          absent: [x-cloud-trace-context]
+  - request:
+      method: GET
+      target: /datadog
+      headers:
+        - [x-datadog-trace-id, '9532127138774266268']
+        - [x-datadog-parent-id, '13235353014750950193']
+        - [x-datadog-sampling-priority, '2']
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            x-trace: '00000000000000008448eb211c80319c'
+      upstream:
+        count: 1
+        method: GET
+        target: /datadog
+        headers:
+          present: [traceparent, uber-trace-id]
+          absent: [x-datadog-trace-id]

@@ -1,0 +1,44 @@
+id: ai-prompt-guard-patterns
+description: Apply PCRE deny rules before allow rules to completed prompts and chat history.
+source:
+  path: spec/03-plugins/42-ai-prompt-guard/02-integration_spec.lua
+  scenario: Check chat user history and completion prompts
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: upstream
+      url: http://${ECHO_HOST}:${ECHO_PORT}/guard
+      routes:
+        - {name: guard, paths: [/guard]}
+  plugins:
+    - name: ai-prompt-guard
+      route: guard
+      config:
+        deny_patterns: ['(?i)secret(?= word)']
+        allow_patterns: ['^Hello']
+steps:
+  - request:
+      method: POST
+      target: /guard
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"system","content":"secret word"},{"role":"user","content":"Hello"}]}'
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /guard}
+  - request:
+      method: POST
+      target: /guard
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"user","content":"secret word"},{"role":"user","content":"Hello"}]}'
+    expect:
+      response: {status: 400, json: {error: {message: bad request}}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /guard
+      headers: [[Content-Type, application/json]]
+      body: '{"prompt":"Goodbye"}'
+    expect:
+      response: {status: 400, json: {error: {message: bad request}}}
+      upstream: {count: 0}

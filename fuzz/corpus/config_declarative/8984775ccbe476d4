@@ -1,0 +1,18 @@
+_format_version: '3.0'
+plugins:
+- config:
+    prompts:
+      append:
+      - content: Ready
+        role: assistant
+      prepend:
+      - content: Be brief
+  name: ai-prompt-decorator
+  route: prompts
+services:
+- name: upstream
+  routes:
+  - name: prompts
+    paths:
+    - /decorate
+  url: http://${ECHO_HOST}:${ECHO_PORT}/decorate

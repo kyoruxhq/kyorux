@@ -1,0 +1,22 @@
+_format_version: '3.0'
+services:
+- name: any-port
+  routes:
+  - hosts:
+    - '*.example.test'
+    name: any-port
+  url: http://${ECHO_HOST}:${ECHO_PORT}/wildcard
+- name: default-port
+  routes:
+  - hosts:
+    - '*.example.test:80'
+    name: default-port
+  url: http://${ECHO_HOST}:${ECHO_PORT}/port
+- name: literal
+  routes:
+  - hosts:
+    - api.example.test
+    methods:
+    - GET
+    name: literal
+  url: http://${ECHO_HOST}:${ECHO_PORT}/exact

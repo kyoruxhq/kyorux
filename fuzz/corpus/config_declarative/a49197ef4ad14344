@@ -1,0 +1,25 @@
+_format_version: '3.0'
+services:
+- name: z
+  plugins:
+  - config:
+      http_response_header_for_traceid: X-Trace
+      propagation:
+        clear:
+        - b3
+        - traceparent
+        default_format: w3c
+        extract:
+        - b3
+        inject:
+        - preserve
+        - b3
+      sample_ratio: 0
+    name: zipkin
+  routes:
+  - paths:
+    - /
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

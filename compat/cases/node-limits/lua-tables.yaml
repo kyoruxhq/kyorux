@@ -1,0 +1,43 @@
+id: node-lua-tables
+description: Lua table defaults, explicit bounds and individual request header lookup.
+source:
+  path: spec/03-plugins/33-serverless-functions/04-phases_spec.lua
+  scenario: PDK access and header filter with configured table limits
+requires: [http, router]
+kong_conf: |
+  lua_max_req_headers = 1
+  lua_max_resp_headers = 1
+  lua_max_uri_args = 1
+  lua_max_post_args = 1
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/echo]
+          plugins:
+            - name: post-function
+              config:
+                access:
+                  - |
+                    assert(kong.request.get_header("x-test") == "visible")
+                    assert(kong.request.get_headers()["x-test"] == nil)
+                    assert(kong.request.get_headers(20)["x-test"] == "visible")
+                    assert(kong.request.get_query().second == nil)
+                    assert(kong.request.get_query(2).second == "two")
+                header_filter:
+                  - |
+                    local n = 0
+                    for k, v in pairs(kong.response.get_headers()) do
+                      n = n + 1
+                    end
+                    kong.response.set_header("X-Count", tostring(n))
+steps:
+  - request:
+      method: GET
+      target: /echo?first=one&second=two
+      headers: [[Host, localhost], [X-Test, visible]]
+    expect:
+      response: {status: 200, headers: {equals: {X-Count: '1'}}}
+      upstream: {count: 1}

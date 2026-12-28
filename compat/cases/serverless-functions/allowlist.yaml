@@ -1,0 +1,29 @@
+id: serverless-functions-allowlist
+description: Enable named sandbox globals and a module while withholding other modules.
+source:
+  path: spec/01-unit/20-sandbox_spec.lua
+  scenario: configured require and environment
+requires: [http, router]
+kong_conf: |
+  untrusted_lua = sandbox
+  untrusted_lua_sandbox_requires = cjson.safe
+  untrusted_lua_sandbox_environment = bit
+config:
+  _format_version: '3.0'
+  routes:
+    - name: allowlist
+      paths: [/allowlist]
+      plugins:
+        - name: pre-function
+          config:
+            access:
+              - |
+                local json = require "cjson.safe"
+                local allowed = json.decode('{"value":6}').value
+                local blocked = pcall(require, "io")
+                return kong.response.exit(200, {value = bit.band(7, allowed), blocked = not blocked})
+steps:
+  - request: {method: GET, target: /allowlist}
+    expect:
+      response: {status: 200, json: {value: 6, blocked: true}}
+      upstream: {count: 0}

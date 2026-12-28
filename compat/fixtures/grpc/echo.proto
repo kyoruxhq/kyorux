@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package compat;
+
+import "google/api/annotations.proto";
+
+message EchoMessage {
+  string greeting = 1;
+  bool enabled = 2;
+  optional bool active = 3;
+}
+
+service Echo {
+  rpc Echo(EchoMessage) returns (EchoMessage) {
+    option (google.api.http) = {
+      get: "/v1/echo/{greeting}"
+      additional_bindings { get: "/v1/legacy/{greeting=**}" }
+    };
+  }
+  rpc Submit(EchoMessage) returns (EchoMessage) {
+    option (google.api.http) = {
+      post: "/v1/echo"
+      body: "*"
+      additional_bindings { post: "/v1/echo/{greeting}" body: "*" }
+    };
+  }
+  rpc Unsupported(EchoMessage) returns (EchoMessage) {
+    option (google.api.http) = { get: "/v1/unsupported" };
+  }
+}

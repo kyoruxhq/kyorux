@@ -1,0 +1,32 @@
+[package]
+name = "kyorux"
+description = "Kyorux gateway binary and CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+kyorux-config.workspace = true
+kyorux-pdk.workspace = true
+kyorux-proxy.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+mimalloc.workspace = true
+
+[dev-dependencies]
+wit-component = "0.254.2"
+proptest.workspace = true
+form_urlencoded.workspace = true
+kyorux-test-support.workspace = true
+openssl.workspace = true
+serde_json.workspace = true

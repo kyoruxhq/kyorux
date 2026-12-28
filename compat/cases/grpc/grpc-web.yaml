@@ -1,0 +1,100 @@
+id: grpc-web
+description: gRPC-Web binary, base64, JSON and CORS
+source:
+  path: spec/03-plugins/32-grpc-web/01-proxy_spec.lua
+  scenario: gRPC-Web binary, base64, JSON and CORS
+requires: [http, router]
+
+grpc: {}
+config:
+  _format_version: "3.0"
+  services:
+    - name: rpc
+      url: "grpc://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: web
+          paths: [/web]
+          plugins:
+            - name: grpc-web
+              config:
+                pass_stripped_path: true
+                allow_origin_header: https://app.example
+                proto: "${PROTO_DIR}/echo.proto"
+        - name: json
+          paths: [/compat.Json]
+          plugins:
+            - name: grpc-web
+              config: {proto: "${PROTO_DIR}/json.proto"}
+steps:
+  - request: {method: OPTIONS, target: /web/compat.Echo/Echo}
+    expect:
+      response:
+        status: 200
+        body: OK
+        headers:
+          equals: {content-type: application/grpc-web-text+proto, access-control-allow-origin: "https://app.example", access-control-allow-methods: POST, access-control-allow-headers: "content-type,x-grpc-web,x-user-agent"}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /web/compat.Echo/Echo
+      headers: [[Content-Type, application/grpc-web+proto]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 200
+        headers: {equals: {content-type: application/grpc-web+proto, access-control-allow-origin: "https://app.example"}}
+        body_base64: "AAAAAAcKBWhlbGxvgAAAAB5ncnBjLXN0YXR1czowDQpncnBjLW1lc3NhZ2U6DQo="
+      upstream: {count: 1, target: /compat.Echo/Echo, body_base64: "AAAAAAcKBWhlbGxv"}
+  - request:
+      method: POST
+      target: /web/compat.Echo/Fail
+      headers: [[Content-Type, application/grpc-web-text]]
+      body: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 200
+        headers: {equals: {content-type: application/grpc-web-text}}
+        body: "AAAAAAcKBWhlbGxvgAAAADFncnBjLXN0YXR1czo3DQpncnBjLW1lc3NhZ2U6cGVybWlzc2lvbiUyMGRlbmllZA0K"
+      upstream: {count: 1, target: /compat.Echo/Fail, body_base64: "AAAAAAcKBWhlbGxv"}
+  - request:
+      method: POST
+      target: /web/compat.Echo/Echo
+      headers: [[Content-Type, application/json]]
+      body: '{"greeting":"hello","enabled":true}'
+    expect:
+      response: {status: 200, json: {greeting: hello, enabled: true}, headers: {equals: {content-type: application/json}}}
+      upstream: {count: 1, target: /compat.Echo/Echo}
+  - request:
+      method: POST
+      target: /web/compat.Echo/Echo
+      headers: [[Content-Type, application/grpc-web+json]]
+      body_base64: "AAAAACN7ImdyZWV0aW5nIjoiaGVsbG8iLCJlbmFibGVkIjp0cnVlfQ=="
+    expect:
+      response: {status: 200, headers: {equals: {content-type: application/grpc-web+json}}}
+      upstream: {count: 1, target: /compat.Echo/Echo}
+  - request:
+      method: POST
+      target: /web/compat.Echo/Unsupported
+      headers: [[Content-Type, application/grpc-web]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 200
+        headers: {equals: {content-type: application/grpc-web, grpc-status: "12"}}
+        body: ""
+      upstream: {count: 1, target: /compat.Echo/Unsupported}
+  - request:
+      method: POST
+      target: /compat.Json/Echo
+      headers: [[Content-Type, application/grpc-web-text+json]]
+      body: "AAAAABR7ImdyZWV0aW5nIjoiaGVsbG8ifQ=="
+    expect:
+      response:
+        status: 200
+        headers: {equals: {content-type: application/grpc-web-text+json, access-control-allow-origin: "*"}}
+        body: "AAAAABR7ImdyZWV0aW5nIjoiaGVsbG8ifQ==gAAAAB5ncnBjLXN0YXR1czowDQpncnBjLW1lc3NhZ2U6DQo="
+      upstream:
+        count: 1
+        method: POST
+        target: /compat.Json/Echo
+        body_base64: "AAAAAAcKBWhlbGxv"

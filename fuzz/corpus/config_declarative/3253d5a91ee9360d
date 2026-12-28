@@ -1,0 +1,14 @@
+_format_version: '3.0'
+services:
+- name: termination
+  plugins:
+  - config:
+      status_code: 404
+      trigger: gimme-an-echo
+    name: request-termination
+  routes:
+  - name: triggered
+    paths:
+    - /
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

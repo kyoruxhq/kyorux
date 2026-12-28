@@ -1,0 +1,67 @@
+id: cors-configured
+description: Apply configured headers and decorate a response from key-auth.
+source:
+  path: spec/03-plugins/13-cors/01-access_spec.lua
+  scenario: accepts config options, support private-network, and works with 40x responses returned by another plugin
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: cors
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: cors
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: cors
+          config:
+            origins: ['https://allowed.test']
+            methods: [GET, PUT]
+            headers: [origin, type, accepts]
+            exposed_headers: [x-auth-token, x-other]
+            max_age: 23
+            credentials: true
+            private_network: true
+        - name: key-auth
+steps:
+  - request:
+      method: OPTIONS
+      target: /request
+      headers:
+        - [Origin, 'https://other.test']
+        - [Access-Control-Request-Method, PUT]
+        - [Access-Control-Request-Headers, x-ignored]
+        - [Access-Control-Request-Private-Network, 'true']
+    expect:
+      response:
+        status: 200
+        body: ''
+        headers:
+          equals:
+            vary: Origin
+            access-control-allow-origin: 'https://allowed.test'
+            access-control-allow-methods: GET,PUT
+            access-control-allow-headers: origin,type,accepts
+            access-control-allow-credentials: 'true'
+            access-control-max-age: '23'
+            access-control-allow-private-network: 'true'
+          absent: [access-control-expose-headers]
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+    expect:
+      response:
+        status: 401
+        headers:
+          equals:
+            vary: Origin
+            access-control-allow-origin: 'https://allowed.test'
+            access-control-expose-headers: x-auth-token,x-other
+            access-control-allow-credentials: 'true'
+          absent: [access-control-max-age, access-control-allow-methods, access-control-allow-private-network]
+      upstream:
+        count: 0

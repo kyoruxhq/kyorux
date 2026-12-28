@@ -1,0 +1,16 @@
+_format_version: '3.0'
+upstreams:
+- healthchecks:
+    passive:
+      unhealthy:
+        tcp_failures: 1
+  id: 00000000-0000-4000-8000-000000000014
+  name: pool
+  targets:
+  - created_at: 1700000000
+    id: 00000000-0000-4000-8000-000000000015
+    target: 127.0.0.1:8000
+  - created_at: 1700000001
+    id: 00000000-0000-4000-8000-000000000016
+    target: 127.0.0.1:8001
+    weight: 0

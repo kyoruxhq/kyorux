@@ -1,0 +1,23 @@
+_format_version: '3.0'
+services:
+- name: cors
+  plugins:
+  - config:
+      credentials: true
+      exposed_headers:
+      - "line\r\nbreak"
+      - "a\tb"
+      max_age: 1.0e-05
+      methods: []
+      origins:
+      - other.test
+      - '*'
+    name: cors
+  routes:
+  - name: cors
+    paths:
+    - /
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

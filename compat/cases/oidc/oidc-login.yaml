@@ -1,0 +1,111 @@
+id: oidc-login
+description: Complete PKCE, reuse the session across engines, reject replays and revoke both grants.
+source:
+  path: spec/03-plugins/46-kyorux-oidc/06-login-flow_spec.lua
+  scenario: Login, callback replay with a saved pending cookie, logout origin checks and revocation
+requires: [http, router, kyorux-oidc]
+normalize:
+  response_json: [/request_id]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: alice
+  services:
+    - name: web
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: app
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: kyorux-oidc
+          config:
+            issuer: https://issuer.test
+            discovery_url: ${OIDC_PROVIDER}/browser
+            ssl_verify: false
+            auth_methods: [session, authorization_code]
+            refresh_tokens: false
+            client_id: gw
+            client_secret: secret
+            scopes: [openid, read]
+            required_scopes: [read]
+            token_types: [at+jwt]
+            session_secret: 'test only session secret 0123456789'
+            session_cookie_secure: false
+            redirect_uri: https://app.test/callback
+            logout_path: /logout
+            post_logout_redirect_uri: https://app.test/out
+            revoke_tokens_on_logout: true
+            forward_access_token: Authorization
+            forward_id_token: X-ID
+            consumer_claim: [sub]
+            upstream_headers:
+              - {header: X-Subject, claim: sub}
+steps:
+  - request: {method: GET, target: /app, headers: [[Sec-Fetch-Mode, cors]]}
+    expect:
+      response: {status: 401}
+      upstream: {count: 0}
+  - request: {method: GET, target: /app, headers: [[Content-Type, application/grpc]]}
+    expect:
+      response: {status: 401}
+      upstream: {count: 0}
+  - request: {method: POST, target: /callback}
+    expect:
+      response: {status: 405, headers: {equals: {allow: GET}}, json: {message: Method Not Allowed}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/app?x=1', headers: [[Sec-Fetch-Mode, navigate]]}
+    browser: {authorize: success, save: pending}
+    expect:
+      response: {status: 302, headers: {equals: {cache-control: no-store}, present: [set-cookie, location]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/callback?state=forged&code=wrong'}
+    browser: {}
+    expect:
+      response: {status: 401, headers: {equals: {www-authenticate: 'Bearer realm="kyorux"'}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}&code=extra'}
+    browser: {}
+    expect:
+      response: {status: 400, json: {message: Bad Request}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}', headers: [[Authorization, Bearer invalid]]}
+    browser: {save: logged-in}
+    expect:
+      response: {status: 302, headers: {equals: {location: '/app?x=1', cache-control: no-store}, present: [set-cookie]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {restore: pending}
+    expect:
+      response: {status: 401, headers: {absent: [set-cookie]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /app, headers: [[X-Subject, fake]]}
+    browser: {restore: logged-in, cross_check: true}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-subject: alice, x-credential-identifier: alice, x-consumer-username: alice, authorization: Bearer at-1}
+          present: [x-id]
+          absent: [cookie]
+  - request: {method: POST, target: /logout, headers: [[Origin, 'https://other.test'], [X-Forwarded-Host, other.test]]}
+    browser: {revoked: []}
+    expect:
+      response: {status: 403, json: {message: Forbidden}, headers: {absent: [set-cookie, location]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /logout}
+    browser: {}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}
+  - request: {method: POST, target: /logout, headers: [[Origin, 'https://APP.test:443'], [Authorization, Bearer invalid]]}
+    browser: {end_session: 'https://app.test/out', revoked: [refresh_token, access_token]}
+    expect:
+      response: {status: 302, headers: {present: [location, set-cookie], equals: {cache-control: no-store}}}
+      upstream: {count: 0}
+  - request: {method: POST, target: /app}
+    browser: {restore: logged-in}
+    expect:
+      response: {status: 401}
+      upstream: {count: 0}

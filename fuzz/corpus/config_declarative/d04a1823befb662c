@@ -1,0 +1,13 @@
+_format_version: '3.0'
+services:
+- name: cors
+  plugins:
+  - name: cors
+  routes:
+  - name: cors
+    paths:
+    - /
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

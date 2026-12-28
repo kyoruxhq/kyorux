@@ -1,0 +1,58 @@
+id: traditional-path-handling
+description: Join the service path using legacy v1 or v0 and preserve regex captures.
+source:
+  path: spec/fixtures/router_path_handling_tests.lua
+  scenario: compare v0 and v1 with and without strip_path
+requires: [http, router]
+router_flavor: traditional
+config:
+  _format_version: '3.0'
+  services:
+    - name: service
+      url: http://${ECHO_HOST}:${ECHO_PORT}/srv
+      routes:
+        - name: strip-v1
+          paths: [/rou]
+          methods: [GET]
+          path_handling: v1
+        - name: retain-v1
+          paths: [/rou]
+          methods: [POST]
+          strip_path: false
+          path_handling: v1
+        - name: strip-v0
+          paths: [/rou]
+          methods: [PUT]
+          path_handling: v0
+        - name: regex
+          paths: ['~/users/(?<user>\d+)']
+          regex_priority: 2
+          path_handling: v1
+          plugins:
+            - name: request-transformer
+              config:
+                add:
+                  headers: ['X-User:$(uri_captures.user)']
+        - name: prefix
+          paths: [/users/123]
+steps:
+  - request: {method: GET, target: /roureq}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /srvreq}
+  - request: {method: POST, target: /roureq}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /srvroureq}
+  - request: {method: PUT, target: /roureq}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /srv/req}
+  - request: {method: GET, target: /users/1234/profile}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /srv/profile, headers: {equals: {X-User: '1234'}}}
+  - request: {method: GET, target: /users/me/profile}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}

@@ -1,0 +1,20 @@
+_format_version: '3.0'
+services:
+- name: raw-tls-backend
+  routes:
+  - destinations:
+    - port: ${STREAM_PORT}
+    name: passthrough
+    protocols:
+    - tls_passthrough
+    snis:
+    - pass.example
+  url: tcp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}
+- name: plain-backend
+  routes:
+  - name: terminate
+    protocols:
+    - tls
+    snis:
+    - '*.example'
+  url: tcp://${ECHO_HOST}:${STREAM_BACKEND_2_PORT}

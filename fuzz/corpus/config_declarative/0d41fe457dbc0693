@@ -1,0 +1,34 @@
+_format_version: '3.0'
+services:
+- name: fallback
+  routes:
+  - methods:
+    - GET
+    name: by-fields
+    paths:
+    - /foo
+  url: http://${ECHO_HOST}:${ECHO_PORT}/fallback
+- name: lower
+  routes:
+  - expression: http.method == "GET" && http.path ^= "/foo"
+    name: lower-expression
+    priority: 70368744177661
+  url: http://${ECHO_HOST}:${ECHO_PORT}/low
+- name: higher
+  routes:
+  - expression: http.host == "router.test" && net.dst.port == 12345 && net.protocol
+      == "http" && http.path.segments.1_2 == "bar/baz" && http.path.segments.len ==
+      3 && any(http.headers.x_mode) ~ r#"^(?P<mode>Quote[0-9])$"# && http.path ~ r#"^/foo/(?P<section>bar)"#
+    name: higher-expression
+    plugins:
+    - config:
+        add:
+          headers:
+          - X-Section:$(uri_captures.section)
+          - X-Selected:$(uri_captures.mode)
+      name: request-transformer
+    preserve_host: true
+    priority: 70368744177662
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/high

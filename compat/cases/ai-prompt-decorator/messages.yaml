@@ -1,0 +1,45 @@
+id: ai-prompt-decorator-messages
+description: Prepend and append messages in configured order and reject completion requests.
+source:
+  path: spec/03-plugins/41-ai-prompt-decorator/02-integration_spec.lua
+  scenario: Message ordering and chat-only request validation
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: upstream
+      url: http://${ECHO_HOST}:${ECHO_PORT}/decorate
+      routes:
+        - {name: prompts, paths: [/decorate]}
+  plugins:
+    - name: ai-prompt-decorator
+      route: prompts
+      config:
+        prompts:
+          prepend: [{content: Be brief}]
+          append: [{role: assistant, content: Ready}]
+steps:
+  - request:
+      method: POST
+      target: /decorate
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"user","content":"Hello"}]}'
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        json:
+          messages:
+            - {role: system, content: Be brief}
+            - {role: user, content: Hello}
+            - {role: assistant, content: Ready}
+  - request:
+      method: POST
+      target: /decorate
+      headers: [[Content-Type, application/json]]
+      body: '{"prompt":"Hello"}'
+    expect:
+      response:
+        status: 400
+        json: {error: {message: this LLM route only supports llm/chat type requests}}
+      upstream: {count: 0}

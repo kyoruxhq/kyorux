@@ -1,0 +1,93 @@
+id: grpc-h2c
+description: Cleartext gRPC framing, authority and response trailers
+source:
+  path: spec/02-integration/05-proxy/19-grpc_proxy_spec.lua
+  scenario: Cleartext gRPC framing, authority and response trailers
+requires: [http, router]
+
+grpc: {downstream: h2c}
+kong_conf: |
+  proxy_listen = 0.0.0.0:${PROXY_PORT} http2
+config:
+  _format_version: "3.0"
+  services:
+    - name: rpc
+      url: "grpc://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: proxy
+          protocols: [grpc]
+          paths: [/compat.Echo]
+          preserve_host: true
+        - name: tls-only
+          protocols: [grpcs]
+          hosts: [tls-only.example]
+          paths: [/requires-tls]
+normalize:
+  response_json: [/request_id]
+steps:
+  - request:
+      method: POST
+      target: /compat.Echo/Echo
+      headers: [[Host, rpc.example], [Content-Type, application/grpc+proto], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 200
+        headers: {equals: {content-type: application/grpc}}
+        body_base64: "AAAAAAcKBWhlbGxv"
+        trailers: {equals: {grpc-status: "0"}}
+      upstream:
+        count: 1
+        method: POST
+        target: /compat.Echo/Echo
+        headers: {equals: {host: rpc.example, te: trailers, content-type: application/grpc+proto}}
+        body_base64: "AAAAAAcKBWhlbGxv"
+  - request:
+      method: POST
+      target: /compat.Echo/Stream
+      headers: [[Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxvAAAAAAUKA2J5ZQ=="
+    expect:
+      response:
+        status: 200
+        body_base64: "AAAAAAcKBWhlbGxvAAAAAAUKA2J5ZQAAAAAHCgVoZWxsbwAAAAAFCgNieWU="
+        trailers: {equals: {grpc-status: "0"}}
+      upstream: {count: 1, body_base64: "AAAAAAcKBWhlbGxvAAAAAAUKA2J5ZQ=="}
+  - request:
+      method: POST
+      target: /compat.Echo/Fail
+      headers: [[Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 200
+        trailers: {equals: {grpc-status: "7", grpc-message: "permission%20denied"}}
+      upstream: {count: 1}
+  - request:
+      method: POST
+      target: /compat.Echo/Echo
+      headers: [[Content-Type, application/json]]
+    expect:
+      response: {status: 415, json: {message: "Non-gRPC request matched gRPC route"}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /requires-tls
+      headers: [[Host, tls-only.example], [Content-Type, application/grpc]]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {content-type: application/grpc, grpc-status: "1", grpc-message: "gRPC request matched gRPCs route"}
+        body: ""
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /no-route
+      headers: [[Content-Type, application/grpc]]
+    expect:
+      response:
+        status: 404
+        headers: {equals: {content-type: application/grpc, grpc-status: "5", grpc-message: NotFound}}
+        body: ""
+      upstream: {count: 0}

@@ -1,0 +1,1 @@
+ALTER TABLE IF EXISTS ONLY "jwt_secrets" ALTER "ws_id" SET DEFAULT NULL;

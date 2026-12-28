@@ -1,0 +1,1 @@
+~/pairs/(?<item>[a-z]+)/\k<item>

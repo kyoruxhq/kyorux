@@ -1,0 +1,22 @@
+_format_version: '3.0'
+services:
+- host: ${ECHO_HOST}
+  name: echo
+  port: ${ECHO_PORT}
+  routes:
+  - name: bots
+    paths:
+    - /bots
+    plugins:
+    - name: bot-detection
+  - name: custom
+    paths:
+    - /custom
+    plugins:
+    - config:
+        allow:
+        - facebookexternalhit/1.1
+        deny:
+        - HelloWorld
+        - facebookexternalhit
+      name: bot-detection

@@ -1,0 +1,16 @@
+_format_version: '3.0'
+plugins:
+- config:
+    allow_untemplated_requests: false
+    templates:
+    - name: hello
+      template: '{"messages":[{"role":"system","content":"Hi {{person}}"}]}'
+  name: ai-prompt-template
+  route: template
+services:
+- name: upstream
+  routes:
+  - name: template
+    paths:
+    - /template
+  url: http://${ECHO_HOST}:${ECHO_PORT}/template

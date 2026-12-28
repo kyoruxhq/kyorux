@@ -1,0 +1,49 @@
+id: cors-preflight-continue
+description: Delegate preflight entirely and filter ordinary responses.
+source:
+  path: spec/03-plugins/13-cors/01-access_spec.lua
+  scenario: preflight_continue enabled, with both preflight request headers supplied
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: cors
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: cors
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: cors
+          config:
+            preflight_continue: true
+            exposed_headers: [x-custom]
+steps:
+  - request:
+      method: OPTIONS
+      target: /request
+      headers: [[Origin, 'https://example.test'], [Access-Control-Request-Method, GET]]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          absent: [vary, access-control-allow-origin, access-control-allow-methods, access-control-expose-headers]
+      upstream:
+        count: 1
+        method: OPTIONS
+        headers:
+          equals: {origin: 'https://example.test', access-control-request-method: GET}
+  - request:
+      method: GET
+      target: /request
+      headers: [[Origin, 'https://example.test']]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {access-control-allow-origin: '*', access-control-expose-headers: x-custom}
+      upstream:
+        count: 1
+        method: GET

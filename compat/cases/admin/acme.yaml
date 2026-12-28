@@ -1,0 +1,82 @@
+id: admin-acme
+description: Manage ACME certificates through the Kong plugin's Admin routes.
+source:
+  path: spec/03-plugins/29-acme/03-access_spec.lua
+  scenario: ACME setup with Admin route behavior from kong/plugins/acme/api.lua
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: acme
+      config:
+        account_email: admin@example.test
+        domains: [example.test]
+steps:
+  - request: {method: GET, target: /acme}
+    expect:
+      response: {status: 405, json: {message: Method not allowed}}
+      upstream: {count: 0}
+  - request: {method: PATCH, target: /acme}
+    expect:
+      response: {status: 202, json: {message: Renewal process started successfully}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /acme/
+      headers: [[Content-Type, application/json]]
+      body: '{"host":"example.test:80"}'
+    expect:
+      response: {status: 400, json: {message: port is not allowed in host}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /acme
+      headers: [[Content-Type, application/json]]
+      body: '{'
+    expect:
+      response: {status: 400, json: {message: Cannot parse JSON body}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /acme
+      headers: [[Content-Type, application/x-www-form-urlencoded]]
+      body: host=excluded.test&test_http_challenge_flow=true
+    expect:
+      response:
+        status: 400
+        json:
+          message: "problem found running sanity check for excluded.test: host is not included in plugin config.domains"
+      upstream: {count: 0}
+  - request: {method: GET, target: /acme/certificates}
+    expect:
+      response: {status: 200, json: {data: {}}}
+      upstream: {count: 0}
+  - request: {method: HEAD, target: /acme/certificates}
+    expect:
+      response: {status: 200, body: ''}
+      upstream: {count: 0}
+  - request: {method: GET, target: /acme/certificates/example.test}
+    expect:
+      response: {status: 404, json: {message: Certificate for host example.testnot found in storage}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /acme/certificates/example.test/extra}
+    expect:
+      response: {status: 404, json: {message: Not found}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /acme/certificates//}
+    expect:
+      response: {status: 404, json: {message: Not found}}
+      upstream: {count: 0}
+  - request: {method: OPTIONS, target: /acme}
+    expect:
+      response:
+        status: 204
+        headers: {equals: {allow: 'OPTIONS, PATCH, POST'}}
+      upstream: {count: 0}
+  - request: {method: OPTIONS, target: /acme/certificates}
+    expect:
+      response:
+        status: 204
+        headers: {equals: {allow: 'GET, HEAD, OPTIONS'}}
+      upstream: {count: 0}

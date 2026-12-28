@@ -1,0 +1,21 @@
+id: file-log
+description: Logging to a character device with reopen enabled preserves the proxied response.
+source:
+  path: spec/03-plugins/04-file-log/01-log_spec.lua
+  scenario: the given path is a character device file
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: logged
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/file]
+          plugins:
+            - name: file-log
+              config: {path: /dev/null, reopen: true}
+steps:
+  - request: {method: GET, target: /file/logged}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, method: GET, target: /logged}

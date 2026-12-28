@@ -1,0 +1,37 @@
+_format_version: '3.0'
+services:
+- name: echo
+  plugins:
+  - config:
+      add:
+        json:
+        - changed:true
+        json_types:
+        - boolean
+    name: response-transformer
+  routes:
+  - paths:
+    - /problem
+    plugins:
+    - config:
+        body: '{"ok":false}'
+        content_type: application/problem+json
+        status_code: 418
+      name: request-termination
+  - paths:
+    - /text
+    plugins:
+    - config:
+        body: '{"ok":false}'
+        content_type: text/plain
+        status_code: 418
+      name: request-termination
+  - paths:
+    - /invalid
+    plugins:
+    - config:
+        body: '{invalid'
+        content_type: application/json
+        status_code: 418
+      name: request-termination
+  url: http://${ECHO_HOST}:${ECHO_PORT}

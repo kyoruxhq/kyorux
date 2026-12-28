@@ -1,0 +1,70 @@
+id: ai-proxy-translated-streams
+description: Translate Cohere newline-delimited frames and Gemini's JSON array to OpenAI SSE.
+source:
+  path: spec/03-plugins/38-ai-proxy/09-streaming_integration_spec.lua
+  scenario: Translate non-OpenAI formats and terminate the streams
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: routed
+      url: http://${ECHO_HOST}:${ECHO_PORT}/unused
+      routes:
+        - {name: cohere, paths: [/cohere]}
+        - {name: gemini, paths: [/gemini]}
+  plugins:
+    - name: ai-proxy
+      route: cohere
+      config:
+        route_type: llm/v1/chat
+        model:
+          provider: cohere
+          name: command
+          options:
+            upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/cohere-stream
+    - name: ai-proxy
+      route: gemini
+      config:
+        route_type: llm/v1/chat
+        auth: {allow_override: false}
+        model:
+          provider: gemini
+          name: gemini-pro
+          options:
+            upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/gemini-stream
+steps:
+  - request:
+      method: POST
+      target: /cohere
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"user","content":"Hello"}],"stream":true}'
+    expect:
+      response:
+        status: 200
+        headers: {equals: {content-type: text/event-stream}}
+        sse:
+          - choices: [{index: 0, delta: {content: the answer}, finish_reason: null}]
+            model: command
+            object: chat.completion.chunk
+          - '[DONE]'
+      upstream:
+        count: 1
+        target: /compat-ai/cohere-stream
+        json: {model: command, message: Hello, stream: true}
+  - request:
+      method: POST
+      target: /gemini
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"user","content":"Hello"}],"stream":true}'
+    expect:
+      response:
+        status: 200
+        headers: {equals: {content-type: text/event-stream}}
+        sse:
+          - choices: [{index: 0, delta: {role: assistant}, finish_reason: STOP}]
+            model: gemini-pro
+          - '[DONE]'
+      upstream:
+        count: 1
+        target: /compat-ai/gemini-stream
+        json: {contents: [{role: user, parts: [{text: Hello}]}]}

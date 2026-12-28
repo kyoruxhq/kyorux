@@ -1,0 +1,53 @@
+[package]
+name = "kyorux-plugins"
+description = "Bundled plugins ported to native Rust and their registry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+bench-header-auth = []
+
+[dependencies]
+mlua.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+bytes.workspace = true
+form_urlencoded.workspace = true
+flate2.workspace = true
+http.workspace = true
+kyorux-config.workspace = true
+kyorux-pdk.workspace = true
+kyorux-router.workspace = true
+kyorux-session.workspace = true
+ldap3.workspace = true
+lru.workspace = true
+native-tls.workspace = true
+openssl.workspace = true
+opentelemetry-proto.workspace = true
+percent-encoding.workspace = true
+pcre2.workspace = true
+prost.workspace = true
+prost-reflect.workspace = true
+protox.workspace = true
+redis.workspace = true
+regex.workspace = true
+regex-syntax.workspace = true
+roxmltree.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+uuid.workspace = true
+time = { workspace = true, features = ["parsing"] }
+tokio = { workspace = true, features = ["fs", "net", "rt", "sync", "time"] }
+tokio-openssl.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "io-util", "test-util"] }

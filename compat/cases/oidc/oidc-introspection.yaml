@@ -1,0 +1,139 @@
+id: oidc-introspection
+description: Check client authentication, verdict caching, scopes and provider outages.
+source:
+  path: spec/03-plugins/46-kyorux-oidc/03-access_spec.lua
+  scenario: RFC 7662 active and inactive tokens
+requires: [http, router, kyorux-oidc]
+normalize:
+  response_json: [/request_id]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: mapped
+      custom_id: '42'
+    - username: guest
+  services:
+    - name: api
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: basic
+          paths: [/api]
+          plugins:
+            - name: kyorux-oidc
+              config:
+                issuer: https://issuer.test
+                discovery_url: ${OIDC_PROVIDER}/.well-known/openid-configuration
+                ssl_verify: false
+                auth_methods: [bearer, introspection]
+                audiences: [api]
+                required_scopes: [read]
+                consumer_claim: [user]
+                client_id: gw
+                client_secret: secret
+        - name: post
+          paths: [/post]
+          plugins:
+            - name: kyorux-oidc
+              config:
+                issuer: https://issuer.test
+                introspection_endpoint: ${OIDC_PROVIDER}/inspect
+                ssl_verify: false
+                auth_methods: [introspection]
+                audiences: [api]
+                client_id: gw
+                client_secret: secret
+                client_auth_method: client_secret_post
+                hide_credentials: false
+        - name: public
+          paths: [/public]
+          plugins:
+            - name: kyorux-oidc
+              config:
+                issuer: https://issuer.test
+                introspection_endpoint: ${OIDC_PROVIDER}/inspect
+                ssl_verify: false
+                auth_methods: [introspection]
+                audiences: [api]
+                client_id: gw
+                client_auth_method: none
+        - name: anonymous
+          paths: [/anonymous]
+          plugins:
+            - name: kyorux-oidc
+              config:
+                issuer: https://issuer.test
+                introspection_endpoint: ${OIDC_PROVIDER}/inspect
+                ssl_verify: false
+                auth_methods: [introspection]
+                audiences: [api]
+                client_id: gw
+                client_secret: secret
+                anonymous: guest
+                provider_unavailable_status: 502
+steps:
+  - request: {method: GET, target: /api, headers: [[Authorization, Bearer once]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: mapped, x-credential-identifier: service}
+          absent: [authorization]
+  - request: {method: GET, target: /api, headers: [[Authorization, Bearer once]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}
+  - request: {method: GET, target: /api, headers: [[Authorization, Bearer limited]]}
+    expect:
+      response:
+        status: 403
+        json: {message: Forbidden}
+        headers:
+          equals: {www-authenticate: 'Bearer realm="kyorux", error="insufficient_scope", scope="read"'}
+      upstream: {count: 0}
+  - request: {method: GET, target: /api, headers: [[Authorization, Bearer inactive]]}
+    expect:
+      response:
+        status: 401
+        headers:
+          equals: {www-authenticate: 'Bearer realm="kyorux", error="invalid_token"'}
+      upstream: {count: 0}
+  - request: {method: GET, target: /api, headers: [[Authorization, Bearer wrong]]}
+    expect:
+      response: {status: 401}
+      upstream: {count: 0}
+  - request: {method: GET, target: /api, headers: [[Authorization, Bearer missing]]}
+    expect:
+      response: {status: 401}
+      upstream: {count: 0}
+  - request: {method: GET, target: /api, headers: [[Authorization, Bearer broken]]}
+    expect:
+      response:
+        status: 503
+        json: {message: Service Unavailable}
+        headers: {absent: [www-authenticate]}
+      upstream: {count: 0}
+  - request: {method: GET, target: /post, headers: [[Authorization, Bearer post]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers: {equals: {authorization: Bearer post}}
+  - request: {method: GET, target: /public, headers: [[Authorization, Bearer public]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}
+  - request: {method: GET, target: /anonymous, headers: [[Authorization, Bearer inactive]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: guest, x-anonymous-consumer: 'true'}
+          absent: [authorization]
+  - request: {method: GET, target: /anonymous, headers: [[Authorization, Bearer down]]}
+    expect:
+      response:
+        status: 502
+        headers: {absent: [www-authenticate]}
+      upstream: {count: 0}

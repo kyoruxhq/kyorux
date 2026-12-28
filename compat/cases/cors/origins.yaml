@@ -1,0 +1,79 @@
+id: cors-origins
+description: Match normalized exact and regex origins and reject an empty origin.
+source:
+  path: spec/03-plugins/13-cors/01-access_spec.lua
+  scenario: validates scheme and port, tests anchored origins, and treats an empty Origin header as absent
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: cors
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: cors
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: cors
+          config:
+            origins: ['http://exact.test:80', '^https://(.*[.])?regex\.test(:(443|9000))?$', 'host\.test']
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers: [[Origin, 'http://exact.test:80']]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {vary: Origin, access-control-allow-origin: 'http://exact.test'}
+      upstream:
+        count: 1
+  - request:
+      method: GET
+      target: /request
+      headers: [[Origin, 'https://sub.regex.test:443']]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {vary: Origin, access-control-allow-origin: 'https://sub.regex.test'}
+      upstream:
+        count: 1
+  - request:
+      method: OPTIONS
+      target: /request
+      headers: [[Origin, 'http://host.test:9000'], [Access-Control-Request-Method, GET]]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {vary: Origin, access-control-allow-origin: 'http://host.test:9000'}
+      upstream:
+        count: 0
+  - request:
+      method: GET
+      target: /request
+      headers: [[Origin, 'https://regex.test:9001']]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {vary: Origin}
+          absent: [access-control-allow-origin]
+      upstream:
+        count: 1
+  - request:
+      method: OPTIONS
+      target: /request
+      headers: [[Origin, ''], [Access-Control-Request-Method, GET]]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {vary: Origin}
+          absent: [access-control-allow-origin, access-control-allow-methods]
+      upstream:
+        count: 1
+        method: OPTIONS

@@ -1,0 +1,46 @@
+id: proxy-cache-oidc
+description: Separate OIDC user and machine credentials and bypass tokens without a subject.
+source:
+  path: spec/03-plugins/31-proxy-cache/06-identity_spec.lua
+  scenario: Partition by issuer, subject, groups and scopes without a mapped consumer.
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: api
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: cache
+          id: 11111111-2222-4333-8444-555555555555
+          paths: [/]
+          strip_path: false
+          plugins:
+            - name: proxy-cache
+              config: {strategy: memory}
+            - name: kyorux-oidc
+              config:
+                issuer: https://issuer.test
+                discovery_url: ${OIDC_PROVIDER}/.well-known/openid-configuration
+                ssl_verify: false
+                auth_methods: [bearer, introspection]
+                audiences: [api]
+                groups_claim: groups
+                client_id: gw
+                client_secret: secret
+steps:
+  - request: {method: GET, target: /cache-public, headers: [[Authorization, 'Bearer ${OIDC_JWT_A}']]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss, X-Cache-Key: d45ec53b7e8668f47c88ad66c18ca7fad119d11914caade77685c66e00619edd}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: /cache-public, headers: [[Authorization, Bearer active]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Miss, X-Cache-Key: 14d305b996bf76bf507b2703649d37b2ec831b64a2ad60a96066a27ef0e8ccc5}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: /cache-public, headers: [[Authorization, Bearer limited]]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Bypass}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: /cache-public, headers: [[Authorization, 'Bearer ${OIDC_JWT_A}']]}
+    expect:
+      response: {status: 200, headers: {equals: {X-Cache-Status: Hit}}}
+      upstream: {count: 0}

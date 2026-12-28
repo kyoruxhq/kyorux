@@ -1,0 +1,67 @@
+id: empty-hosts
+description: >-
+  The oracle lets a shorter route with an explicit empty hosts list beat a longer path-only route.
+  When both omit hosts, the longer path wins.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: root / [uri] / does not supersede another route (empty hosts adaptation)
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: empty-short
+      url: http://${ECHO_HOST}:${ECHO_PORT}/empty-short
+      routes:
+        - name: empty-short
+          protocols: [http]
+          paths: [/empty]
+          hosts: []
+          strip_path: true
+    - name: empty-long
+      url: http://${ECHO_HOST}:${ECHO_PORT}/empty-long
+      routes:
+        - name: empty-long
+          protocols: [http]
+          paths: [/empty/detail]
+          strip_path: true
+    - name: omitted-short
+      url: http://${ECHO_HOST}:${ECHO_PORT}/omitted-short
+      routes:
+        - name: omitted-short
+          protocols: [http]
+          paths: [/omitted]
+          strip_path: true
+    - name: omitted-long
+      url: http://${ECHO_HOST}:${ECHO_PORT}/omitted-long
+      routes:
+        - name: omitted-long
+          protocols: [http]
+          paths: [/omitted/detail]
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /empty/detail
+      headers:
+        - [Host, example.org]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /empty-short/detail
+  - request:
+      method: GET
+      target: /omitted/detail
+      headers:
+        - [Host, example.org]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /omitted-long

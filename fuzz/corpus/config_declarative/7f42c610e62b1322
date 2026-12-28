@@ -1,0 +1,16 @@
+_format_version: '3.0'
+plugins:
+- config:
+    allow_patterns:
+    - ^Hello
+    deny_patterns:
+    - (?i)secret(?= word)
+  name: ai-prompt-guard
+  route: guard
+services:
+- name: upstream
+  routes:
+  - name: guard
+    paths:
+    - /guard
+  url: http://${ECHO_HOST}:${ECHO_PORT}/guard

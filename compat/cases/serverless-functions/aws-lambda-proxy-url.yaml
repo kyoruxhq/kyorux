@@ -1,0 +1,27 @@
+id: aws-lambda-proxy-url
+description: Load a configuration with a full HTTP proxy URL on an AWS Lambda route.
+source:
+  path: spec/03-plugins/27-aws-lambda/02-schema_spec.lua
+  scenario: Validate the HTTP proxy scheme.
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  routes:
+    - name: ready
+      paths: [/ready]
+      plugins:
+        - name: request-termination
+          config: {status_code: 200, message: ready}
+    - name: lambda
+      paths: [/invoke]
+      plugins:
+        - name: aws-lambda
+          config:
+            function_name: example
+            aws_region: us-east-1
+            proxy_url: http://proxy.example:8080/path?option=value
+steps:
+  - request: {method: GET, target: /ready}
+    expect:
+      response: {status: 200, json: {message: ready}}
+      upstream: {count: 0}

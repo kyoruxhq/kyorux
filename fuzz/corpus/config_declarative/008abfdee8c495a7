@@ -1,0 +1,21 @@
+_format_version: '3.0'
+consumers:
+- hmacauth_credentials:
+  - secret: client-secret
+    username: client
+  username: alice
+services:
+- name: echo
+  plugins:
+  - config:
+      clock_skew: 4102444800
+      enforce_headers:
+      - digest
+      realm: test
+      validate_request_body: true
+    name: hmac-auth
+  routes:
+  - paths:
+    - /verify
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

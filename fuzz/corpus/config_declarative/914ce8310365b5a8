@@ -1,0 +1,25 @@
+_format_version: '3.0'
+services:
+- name: echo
+  plugins:
+  - config:
+      add:
+        body:
+        - new:default
+      append:
+        body:
+        - new:last
+      remove:
+        body:
+        - drop
+      rename:
+        body:
+        - old:new
+      replace:
+        body:
+        - new:$(headers.x)
+    name: request-transformer
+  routes:
+  - paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

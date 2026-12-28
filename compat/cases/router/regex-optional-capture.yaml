@@ -1,0 +1,47 @@
+id: regex-optional-capture
+description: Select a regex route with the optional capture absent or present.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: 'uri_captures works well with the optional capture group. Fix #13014'
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: profile
+      url: http://${ECHO_HOST}:${ECHO_PORT}/matched
+      routes:
+        - name: profile
+          protocols: [http]
+          paths: ['~/(users/)?1984/(?<subpath>profile)$']
+          strip_path: false
+steps:
+  - request:
+      method: GET
+      target: /1984/profile
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched/1984/profile
+  - request:
+      method: GET
+      target: /users/1984/profile
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched/users/1984/profile
+  - request:
+      method: GET
+      target: /users/1984/profile/email
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

@@ -1,0 +1,96 @@
+id: jwt-anonymous
+description: Combine JWT and key-auth as logical OR, using the anonymous consumer when both fail.
+source:
+  path: spec/03-plugins/16-jwt/03-access_spec.lua
+  scenario: Anonymous and multiple authentication plugins
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols:
+            - http
+          paths:
+            - /
+          strip_path: false
+      plugins:
+        - name: jwt
+          config:
+            anonymous: guest
+        - name: key-auth
+          config:
+            anonymous: guest
+  consumers:
+    - id: 11111111-1111-4111-8111-111111111111
+      username: alice
+      custom_id: external-alice
+      keyauth_credentials:
+        - id: 33333333-3333-4333-8333-333333333333
+          key: key-auth-fixture
+      jwt_secrets:
+        - key: alice-issuer
+          secret: jwt-corpus-fixture
+    - id: 22222222-2222-4222-8222-222222222222
+      username: guest
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Bearer eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhbGljZS1pc3N1ZXIiLCJleHAiOjQxMDI0NDQ4MDB9.uXuXfwwfdlSZMyBX1SbTg6zm-7B35edZMUHiv8xAomQ]
+        - [apikey, unknown]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-custom-id: external-alice
+            x-consumer-username: alice
+            x-credential-identifier: alice-issuer
+          absent:
+            - x-anonymous-consumer
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [apikey, key-auth-fixture]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-username: alice
+            x-credential-identifier: 33333333-3333-4333-8333-333333333333
+          absent:
+            - x-anonymous-consumer
+            - apikey
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [X-Credential-Identifier, spoofed]
+        - [X-Consumer-Custom-Id, spoofed]
+    expect:
+      response:
+        status: 200
+      upstream:
+        count: 1
+        target: /request
+        headers:
+          equals:
+            x-consumer-id: 22222222-2222-4222-8222-222222222222
+            x-consumer-username: guest
+            x-anonymous-consumer: 'true'
+          absent:
+            - x-credential-identifier
+            - x-consumer-custom-id

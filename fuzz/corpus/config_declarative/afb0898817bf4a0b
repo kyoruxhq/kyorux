@@ -1,0 +1,67 @@
+_format_version: '3.0'
+consumers:
+- username: guest
+services:
+- name: directory
+  routes:
+  - name: auth
+    paths:
+    - /auth
+    plugins:
+    - config:
+        attribute: cn
+        base_dn: dc=test
+        ldap_host: localhost
+      name: ldap-auth
+    protocols:
+    - http
+  - name: custom
+    paths:
+    - /custom
+    plugins:
+    - config:
+        attribute: uid
+        base_dn: dc=test
+        header_type: Basic
+        ldap_host: localhost
+        realm: staff
+      name: ldap-auth
+    protocols:
+    - http
+  - name: anonymous
+    paths:
+    - /anonymous
+    plugins:
+    - config:
+        anonymous: guest
+        attribute: cn
+        base_dn: dc=test
+        ldap_host: localhost
+      name: ldap-auth
+    protocols:
+    - http
+  - name: missing
+    paths:
+    - /missing
+    plugins:
+    - config:
+        anonymous: missing
+        attribute: cn
+        base_dn: dc=test
+        ldap_host: localhost
+      name: ldap-auth
+    protocols:
+    - http
+  - name: unavailable
+    paths:
+    - /unavailable
+    plugins:
+    - config:
+        attribute: cn
+        base_dn: dc=test
+        ldap_host: 127.0.0.1
+        ldap_port: 1
+      name: ldap-auth
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}

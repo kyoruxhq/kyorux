@@ -1,0 +1,28 @@
+id: key-auth-declarative-ttl
+description: Key Auth accepts exported expiry timestamps and rejects expired credentials.
+source:
+  path: spec/03-plugins/09-key-auth/04-hybrid_mode_spec.lua
+  scenario: Keep the absolute expiration timestamp on a declarative credential.
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: member
+      keyauth_credentials:
+        - {key: expired-fixture, ttl: 60}
+        - {key: valid-fixture, ttl: 4102444800.5}
+  services:
+    - name: service
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+          plugins: [{name: key-auth}]
+steps:
+  - request: {method: GET, target: /, headers: [[apikey, expired-fixture]]}
+    expect:
+      response: {status: 401}
+      upstream: {count: 0}
+  - request: {method: GET, target: /, headers: [[apikey, valid-fixture]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}

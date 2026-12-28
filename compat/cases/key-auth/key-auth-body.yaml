@@ -1,0 +1,57 @@
+id: key-auth-body
+description: Authenticate from the body, strip the credential and reject duplicate form keys.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: Key in request body and hide_credentials
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: bob
+      keyauth_credentials: [{key: kong}]
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+      plugins:
+        - name: key-auth
+          config: {key_in_body: true}
+steps:
+  - request:
+      method: POST
+      target: /request
+      headers: [[content-type, application/json]]
+      body: '{"apikey":"kong","foo":"bar"}'
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        body: '{"foo":"bar"}'
+        headers: {equals: {X-Consumer-Username: bob, Content-Length: '13'}}
+  - request:
+      method: POST
+      target: /request
+      headers: [[content-type, application/x-www-form-urlencoded]]
+      body: apikey=kong&foo=bar
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, body: foo=bar}
+  - request:
+      method: POST
+      target: /request
+      headers: [[content-type, application/x-www-form-urlencoded]]
+      body: apikey=kong&apikey=kong
+    expect:
+      response: {status: 401, json: {message: Duplicate API key found}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /request
+      headers: [[content-type, 'multipart/form-data; boundary=example']]
+      body: "--example\r\nContent-Disposition: form-data; name=\"apikey\"\r\n\r\nkong\r\n--example\r\nContent-Disposition: form-data; name=\"foo\"\r\n\r\nbar\r\n--example--\r\n"
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        body: "--example\r\nContent-Disposition: form-data; name=\"foo\"\r\n\r\nbar\r\n--example--\r\n"

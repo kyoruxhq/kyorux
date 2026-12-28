@@ -1,0 +1,73 @@
+id: proxy-cache-vary
+description: Vary configured query and header values, ignore URI case and honor debug diagnostics.
+source:
+  path: spec/03-plugins/31-proxy-cache/02-access_spec.lua
+  scenario: Restricts key inputs, sorts repeated query values in the key, ignores URI case and shows diagnostics for Kong-Debug.
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          id: 11111111-2222-4333-8444-555555555555
+          paths: [/]
+          strip_path: false
+          plugins:
+            - name: proxy-cache
+              config:
+                strategy: memory
+                ignore_uri_case: true
+                vary_query_params: [tag, flag]
+                vary_headers: [X-Variant]
+                response_headers: {age: false, X-Cache-Status: false, X-Cache-Key: false}
+steps:
+  - request:
+      method: GET
+      target: /DaTa?ignored=1&tag=z&flag&tag=a
+      headers: [[X-Variant, z], [X-Variant, a], [Kong-Debug, "1"]]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Miss
+            X-Cache-Key: 3b3831e28841e4b987de0a214dde983cf303310476e58359bbf1f49062a7d72c
+          absent: [Age]
+      upstream: {count: 1, target: "/DaTa?ignored=1&tag=z&flag&tag=a"}
+  - request:
+      method: GET
+      target: /data?tag=a&tag=z&flag&ignored=2
+      headers: [[X-Variant, z], [X-Variant, a]]
+    expect:
+      response:
+        status: 200
+        headers: {absent: [Age, X-Cache-Status, X-Cache-Key]}
+        json: {target: "/DaTa?ignored=1&tag=z&flag&tag=a"}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /data?tag=a&tag=z&flag
+      headers: [[X-Variant, z], [X-Variant, a], [Kong-Debug, "1"]]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Hit
+            X-Cache-Key: 3b3831e28841e4b987de0a214dde983cf303310476e58359bbf1f49062a7d72c
+          present: [Age]
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /data?tag=a&tag=z&flag
+      headers: [[X-Variant, a], [Kong-Debug, "1"]]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Miss
+            X-Cache-Key: 00381f245f2a0cfda1b88d316e4a8d8ba19957ddfe0c3b538d23b814c508754d
+      upstream: {count: 1}

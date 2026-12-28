@@ -1,0 +1,31 @@
+_format_version: '3.0'
+services:
+- host: example.test
+  id: 00000000-0000-4000-8000-000000000001
+  name: alpha
+  routes:
+  - id: 00000000-0000-4000-8000-000000000004
+    name: route-a
+    paths:
+    - /a
+    plugins:
+    - config:
+        status_code: 418
+      id: 00000000-0000-4000-8000-000000000005
+      instance_name: stopper
+      name: request-termination
+    tags:
+    - one
+  tags:
+  - one
+  - two
+- host: other.test
+  id: 00000000-0000-4000-8000-000000000002
+  name: beta
+  tags:
+  - two
+- host: third.test
+  id: 00000000-0000-4000-8000-000000000003
+  name: gamma
+  tags:
+  - three

@@ -1,0 +1,38 @@
+_format_version: '3.0'
+plugins:
+- config:
+    logging:
+      log_statistics: true
+    model:
+      name: gpt-3.5-turbo
+      options:
+        input_cost: 10
+        output_cost: 10
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/chat
+      provider: openai
+    route_type: llm/v1/chat
+  id: 6e7c40f6-ce96-48e4-a366-d109c169e444
+  name: ai-proxy
+  route: tracked
+- config:
+    http_endpoint: http://${ECHO_HOST}:${ECHO_PORT}/collector
+    queue:
+      max_batch_size: 2
+      max_coalescing_delay: 0.3
+  name: http-log
+  route: tracked
+- config:
+    body: local
+    status_code: 418
+  name: request-termination
+  route: check
+services:
+- name: routed
+  routes:
+  - name: tracked
+    paths:
+    - /tracked
+  - name: check
+    paths:
+    - /check
+  url: http://${ECHO_HOST}:${ECHO_PORT}/unused

@@ -1,0 +1,65 @@
+id: zipkin-propagation
+description: Preserve single B3, reuse the incoming span and fall back to W3C.
+source:
+  path: spec/03-plugins/34-zipkin/zipkin_spec.lua
+  scenario: shared span ID, debug flag and default propagation
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: z
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+          protocols: [http]
+          strip_path: false
+      plugins:
+        - name: zipkin
+          config:
+            sample_ratio: 0
+            http_response_header_for_traceid: X-Trace
+            propagation:
+              extract: [b3]
+              clear: [b3, traceparent]
+              inject: [preserve, b3]
+              default_format: w3c
+steps:
+  - request:
+      method: GET
+      target: /single
+      headers:
+        - [b3, 463ac35c9f6413ad-a2fb4a1d1a96d312-d]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            x-trace: 0000000000000000463ac35c9f6413ad
+      upstream:
+        count: 1
+        method: GET
+        target: /single
+        headers:
+          present: [b3, x-b3-spanid]
+          absent: [traceparent, x-b3-sampled]
+          equals:
+            x-b3-traceid: 463ac35c9f6413ad
+            x-b3-parentspanid: a2fb4a1d1a96d312
+            x-b3-flags: '1'
+  - request:
+      method: GET
+      target: /fallback
+    expect:
+      response:
+        status: 200
+        headers:
+          present: [x-trace]
+      upstream:
+        count: 1
+        method: GET
+        target: /fallback
+        headers:
+          present: [traceparent, x-b3-traceid, x-b3-spanid, x-b3-parentspanid]
+          absent: [b3]
+          equals:
+            x-b3-sampled: '0'

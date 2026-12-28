@@ -1,0 +1,40 @@
+id: service-route-trailing-slash
+description: Strip a trailing-slash route prefix against a service path without a final slash.
+source:
+  path: spec/fixtures/router_path_handling_tests.lua
+  scenario: service /service, route /route/, strip_path true, v0
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: join
+      url: http://${ECHO_HOST}:${ECHO_PORT}/service
+      routes:
+        - name: join
+          protocols: [http]
+          path_handling: v0
+          paths: [/route/]
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /route/
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /service/
+  - request:
+      method: GET
+      target: /route/req
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /service/req

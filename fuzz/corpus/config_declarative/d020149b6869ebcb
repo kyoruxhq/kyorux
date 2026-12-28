@@ -1,0 +1,41 @@
+_format_version: '3.0'
+services:
+- host: ${ECHO_HOST}
+  name: echo
+  port: ${ECHO_PORT}
+  routes:
+  - name: allowed
+    paths:
+    - /allowed
+    plugins:
+    - config:
+        allow:
+        - 0.0.0.0/0
+        - ::/0
+        deny:
+        - 192.0.2.1
+        - 2001:db8::/32
+      name: ip-restriction
+  - name: denied
+    paths:
+    - /denied
+    plugins:
+    - config:
+        allow:
+        - 0.0.0.0/0
+        - ::/0
+        deny:
+        - 0.0.0.0/0
+        - ::/0
+      name: ip-restriction
+  - name: allow-miss
+    paths:
+    - /allow-miss
+    plugins:
+    - config:
+        allow:
+        - 192.0.2.1
+        - 2001:db8::/32
+        message: Client IP blocked
+        status: 401
+      name: ip-restriction

@@ -1,0 +1,25 @@
+_format_version: "3.0"
+vaults: [{name: env, prefix: NAMED}]
+services:
+  - name: api
+    host: example.test
+    connect_timeout: 0
+    tls_verify: true
+    routes:
+      - name: items
+        paths: [/items, /a/../b, '~/(foo']
+        unexpected: 123
+        service: missing
+    plugins:
+      - name: ""
+        route: missing
+        consumer: {id: invalid, name: unsupported}
+consumers:
+  - tags: [valid, "bad/tag"]
+keyauth_credentials:
+  - key: sample
+routes:
+  - protocols: [http, grpc]
+    path_handling: v2
+    paths: [/]
+    headers: {Host: [example.test]}

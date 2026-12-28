@@ -1,0 +1,50 @@
+id: multiple-methods
+description: Route both configured methods on the same path and reject other methods.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: restricts an route to its methods if specified
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: methods
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: methods
+          protocols: [http]
+          paths: [/post]
+          methods: [POST, PUT]
+          strip_path: true
+steps:
+  - request:
+      method: POST
+      target: /post
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: POST
+        target: /
+  - request:
+      method: PUT
+      target: /post
+      body: payload
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: PUT
+        target: /
+        body: payload
+  - request:
+      method: GET
+      target: /post
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

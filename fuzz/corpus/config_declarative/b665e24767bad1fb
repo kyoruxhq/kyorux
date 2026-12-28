@@ -1,0 +1,17 @@
+_format_version: '3.0'
+consumers:
+- keyauth_credentials:
+  - key: kong
+  plugins:
+  - config: {}
+    name: request-termination
+  username: bob
+plugins:
+- name: key-auth
+services:
+- name: termination
+  routes:
+  - name: consumer-termination
+    paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

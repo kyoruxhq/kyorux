@@ -1,0 +1,52 @@
+id: admin-acme-key-sets
+description: Read Kong key sets, keys, and certificate metadata with the configured ACME instance disabled.
+source:
+  path: spec/02-integration/04-admin_api/02-kong_routes_spec.lua
+  scenario: Read key entities and inspect the disabled instance using kong/plugins/acme/api.lua
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  key_sets:
+    - id: 00000000-0000-4000-8000-000000000057
+      name: acme-accounts
+  keys:
+    - id: 00000000-0000-4000-8000-000000000058
+      name: acme-public-key
+      set: acme-accounts
+      kid: acme-test
+      jwk: &jwk '{"kid":"acme-test","kty":"EC","crv":"P-256","x":"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY","y":"T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"}'
+  plugins:
+    - name: acme
+      enabled: false
+      config:
+        account_email: admin@example.test
+steps:
+  - request: {method: GET, target: /key-sets/acme-accounts/keys}
+    expect:
+      response:
+        status: 200
+        json:
+          data:
+            - id: 00000000-0000-4000-8000-000000000058
+              name: acme-public-key
+              kid: acme-test
+              jwk: *jwk
+              pem: null
+              set: {id: 00000000-0000-4000-8000-000000000057}
+          next: null
+      upstream: {count: 0}
+  - request: {method: GET, target: /keys/acme-public-key/set}
+    expect:
+      response:
+        status: 200
+        json: {id: 00000000-0000-4000-8000-000000000057, name: acme-accounts}
+      upstream: {count: 0}
+  - request: {method: GET, target: /acme/certificates}
+    expect:
+      response: {status: 200, json: {data: {}}}
+      upstream: {count: 0}
+  - request: {method: PATCH, target: /acme}
+    expect:
+      response: {status: 202, json: {message: Renewal process started successfully}}
+      upstream: {count: 0}

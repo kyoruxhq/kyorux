@@ -1,0 +1,28 @@
+id: system-trust
+description: Load the system bundle for verified plugin requests and reject a self-signed upstream.
+source:
+  path: spec/01-unit/03-conf_loader_spec.lua
+  scenario: Expand system in lua_ssl_trusted_certificate during node startup
+requires: [http, router]
+grpc: {upstream_tls: true} # Use the harness self-signed TLS listener.
+kong_conf: |
+  lua_ssl_trusted_certificate = system
+config:
+  _format_version: '3.0'
+  routes:
+    - name: verify
+      paths: [/verify]
+  plugins:
+    - name: azure-functions
+      route: verify
+      config:
+        https: true
+        https_verify: true
+        appname: ${ECHO_HOST_APP}
+        hostdomain: ${ECHO_HOST_DOMAIN}:${ECHO_PORT}
+        functionname: verify
+steps:
+  - request: {method: GET, target: /verify}
+    expect:
+      response: {status: 500}
+      upstream: {count: 0}

@@ -1,0 +1,11 @@
+id: custom-vault-missing-module
+description: A listed vault module must be installed.
+source:
+  path: spec/02-integration/02-cmd/02-start_stop_spec.lua
+  scenario: Vault strategies are loaded from the installed modules
+requires: [http, router]
+kong_conf: |
+  vaults = bundled,missing-fixture-vault
+config:
+  _format_version: '3.0'
+config_error: ["missing-fixture-vault vault is enabled but not installed"]

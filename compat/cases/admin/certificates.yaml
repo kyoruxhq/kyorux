@@ -1,0 +1,144 @@
+id: admin-certificates
+description: Read certificates by ID or SNI, nested SNIs, and the CA certificate digest.
+source:
+  path: spec/02-integration/04-admin_api/06-certificates_routes_spec.lua
+  scenario: Read certificates by ID or SNI, nested SNIs, and the CA certificate digest.
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  certificates:
+  - id: 00000000-0000-4000-8000-000000000022
+    cert: &test_cert |
+      -----BEGIN CERTIFICATE-----
+      MIIBhzCCAS2gAwIBAgIUO0Kr5K/s9rx1vKm0s9B5bapqxDswCgYIKoZIzj0EAwIw
+      GTEXMBUGA1UEAwwOYWRtaW4tYXBpLnRlc3QwHhcNMjYxMjEzMDQxMzUzWhcNNDYx
+      MjA4MDQxMzUzWjAZMRcwFQYDVQQDDA5hZG1pbi1hcGkudGVzdDBZMBMGByqGSM49
+      AgEGCCqGSM49AwEHA0IABOpjodR8b5XOtarL487WSmG6gqlu2w3wRSUiNStcLW6v
+      iRZLQQ/UIpnFq7iBPnhU2j//jj0j0pVpcoguokjzGYyjUzBRMB0GA1UdDgQWBBRP
+      LKooMuhzjl3AkEfouRp27IgjxjAfBgNVHSMEGDAWgBRPLKooMuhzjl3AkEfouRp2
+      7IgjxjAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUCIG+BcC9FhHkp
+      til08w7HQwxOJG6Ezg5u2I+9uHiddbUJAiEApG9HJwTvX5PW6PAHzkbc8fvUjnGW
+      fHRo35ocpjgM47s=
+      -----END CERTIFICATE-----
+    key: &test_key |
+      -----BEGIN PRIVATE KEY-----
+      MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgZC3YOS9RVcpVbGrt
+      FsuglN+WKqPMstLzmRurX3THISqhRANCAATqY6HUfG+VzrWqy+PO1kphuoKpbtsN
+      8EUlIjUrXC1ur4kWS0EP1CKZxau4gT54VNo//449I9KVaXKILqJI8xmM
+      -----END PRIVATE KEY-----
+    snis:
+    - id: 00000000-0000-4000-8000-000000000024
+      name: z.example.test
+    - id: 00000000-0000-4000-8000-000000000025
+      name: a.example.test
+  ca_certificates:
+  - id: 00000000-0000-4000-8000-000000000023
+    cert: *test_cert
+normalize:
+  response_json:
+  - /created_at
+  - /updated_at
+  - /data/0/created_at
+  - /data/0/updated_at
+  - /data/1/created_at
+  - /data/1/updated_at
+steps:
+- request:
+    method: GET
+    target: /certificates
+  expect:
+    response:
+      status: 200
+      json:
+        data:
+        - created_at: 1797135400
+          key: *test_key
+          id: 00000000-0000-4000-8000-000000000022
+          snis:
+          - a.example.test
+          - z.example.test
+          updated_at: 1797135400
+          cert_alt: null
+          key_alt: null
+          cert: *test_cert
+          tags: null
+        next: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /certificates/a.example.test
+  expect:
+    response:
+      status: 200
+      json:
+        created_at: 1797135400
+        key: *test_key
+        id: 00000000-0000-4000-8000-000000000022
+        snis:
+        - a.example.test
+        - z.example.test
+        updated_at: 1797135400
+        cert_alt: null
+        key_alt: null
+        cert: *test_cert
+        tags: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /certificates/00000000-0000-4000-8000-000000000022/snis
+  expect:
+    response:
+      status: 200
+      json:
+        data:
+        - created_at: 1797135400
+          certificate:
+            id: 00000000-0000-4000-8000-000000000022
+          updated_at: 1797135400
+          id: 00000000-0000-4000-8000-000000000024
+          name: z.example.test
+          tags: null
+        - created_at: 1797135400
+          certificate:
+            id: 00000000-0000-4000-8000-000000000022
+          updated_at: 1797135400
+          id: 00000000-0000-4000-8000-000000000025
+          name: a.example.test
+          tags: null
+        next: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /snis/a.example.test
+  expect:
+    response:
+      status: 200
+      json:
+        created_at: 1797135400
+        certificate:
+          id: 00000000-0000-4000-8000-000000000022
+        updated_at: 1797135400
+        id: 00000000-0000-4000-8000-000000000025
+        name: a.example.test
+        tags: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /ca_certificates/00000000-0000-4000-8000-000000000023
+  expect:
+    response:
+      status: 200
+      json:
+        created_at: 1797135400
+        updated_at: 1797135400
+        cert_digest: 7bfaf048703bddf8e3c8fe2bc7726dbae3a13bff9864d563a0d3b901c0fce3a8
+        cert: *test_cert
+        id: 00000000-0000-4000-8000-000000000023
+        tags: null
+    upstream:
+      count: 0

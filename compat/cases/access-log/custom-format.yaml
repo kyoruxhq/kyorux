@@ -1,0 +1,28 @@
+id: access-log-custom-format
+description: A named nginx format logs the upstream response status and duration.
+source:
+  path: spec/01-unit/04-prefix_handler_spec.lua
+  scenario: injects a named proxy access log directive
+requires: [http, router]
+kong_conf: |
+  nginx_http_log_format = show_upstream '$request_method $uri $status $upstream_status $upstream_connect_time $upstream_header_time $upstream_response_time'
+  proxy_access_log = logs/compat-access.log show_upstream
+access_log:
+  file: logs/compat-access.log
+  lines:
+    - 'GET /logged/path 200 200 @latency@ @latency@ @latency@'
+config:
+  _format_version: '3.0'
+  services:
+  - name: echo
+    url: http://${ECHO_HOST}:${ECHO_PORT}
+    routes:
+    - name: logged
+      paths: [/logged]
+steps:
+- request:
+    method: GET
+    target: /logged/path?x=private-query
+  expect:
+    response: {status: 200}
+    upstream: {count: 1, method: GET, target: /path?x=private-query}

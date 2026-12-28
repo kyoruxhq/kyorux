@@ -1,0 +1,36 @@
+_format_version: '3.0'
+services:
+- name: slow
+  read_timeout: 100
+  retries: 0
+  routes:
+  - hosts:
+    - slow.test
+    name: slow
+    protocols:
+    - grpc
+  url: grpc://${ECHO_HOST}:${ECHO_PORT}
+- name: dead
+  retries: 0
+  routes:
+  - hosts:
+    - dead.test
+    name: dead
+    protocols:
+    - grpc
+  url: grpc://127.0.0.1:1
+- name: retry
+  retries: 1
+  routes:
+  - hosts:
+    - retry-route.test
+    name: retry
+    protocols:
+    - grpc
+  url: grpc://retry.test
+upstreams:
+- host_header: backend.test
+  name: retry.test
+  targets:
+  - target: 127.0.0.1:1
+  - target: ${ECHO_HOST}:${ECHO_PORT}

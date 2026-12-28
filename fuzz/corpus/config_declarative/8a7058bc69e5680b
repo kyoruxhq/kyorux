@@ -1,0 +1,24 @@
+_format_version: '3.0'
+consumers:
+- username: alice
+- username: guest
+hmacauth_credentials:
+- consumer: alice
+  secret: client-secret
+  username: client
+services:
+- name: echo
+  routes:
+  - paths:
+    - /auth
+    plugins:
+    - config:
+        clock_skew: 4102444800
+      name: hmac-auth
+  - paths:
+    - /optional
+    plugins:
+    - config:
+        anonymous: guest
+      name: hmac-auth
+  url: http://${ECHO_HOST}:${ECHO_PORT}

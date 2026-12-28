@@ -1,0 +1,24 @@
+_format_version: '3.0'
+consumers:
+- basicauth_credentials:
+  - password: secret
+    username: james
+  custom_id: 'external
+
+    id'
+  username: bob
+services:
+- name: auth
+  plugins:
+  - config:
+      realm: 'service
+
+        realm'
+    name: basic-auth
+  routes:
+  - name: auth
+    paths:
+    - /
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}

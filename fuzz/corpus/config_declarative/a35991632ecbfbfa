@@ -1,0 +1,7 @@
+_format_version: '3.0'
+plugins:
+- config:
+    access:
+    - error('this is never run during validation')
+    - print(
+  name: pre-function

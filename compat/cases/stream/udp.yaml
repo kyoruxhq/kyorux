@@ -1,0 +1,24 @@
+id: stream-udp
+description: Forward multiple datagrams through an expressions route on a listener configured in kong.conf.
+source:
+  path: spec/02-integration/05-proxy/26-udp_spec.lua
+  scenario: proxies udp
+requires: [http, router]
+router_flavor: expressions
+kong_conf: |
+  stream_listen = 0.0.0.0:${STREAM_PORT} udp reuseport
+config:
+  _format_version: '3.0'
+  services:
+    - name: datagram-echo
+      url: 'udp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}'
+      routes:
+        - name: udp-ingress
+          protocols: [udp]
+          expression: 'net.protocol == "udp" && net.dst.port == ${STREAM_PORT}'
+stream:
+  listen: udp
+  backends: [udp]
+  exchanges:
+    - {send: first datagram, backend: 1}
+    - {send: second datagram, backend: 1}

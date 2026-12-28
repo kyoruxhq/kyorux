@@ -1,0 +1,37 @@
+id: basic-auth-escaping
+description: Escape control characters when writing authentication headers.
+source:
+  path: spec/03-plugins/10-basic-auth/03-access_spec.lua
+  scenario: unauthorized and set_consumer header values
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes: [{name: auth, protocols: [http], paths: [/]}]
+      plugins:
+        - name: basic-auth
+          config: {realm: "service\nrealm"}
+  consumers:
+    - username: bob
+      custom_id: "external\nid"
+      basicauth_credentials: [{username: james, password: secret}]
+steps:
+  - request: {method: GET, target: /request}
+    expect:
+      response:
+        status: 401
+        headers:
+          equals: {www-authenticate: 'Basic realm="service%0Arealm"'}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /request
+      headers: [[Authorization, Basic amFtZXM6c2VjcmV0]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-custom-id: 'external%0Aid'}

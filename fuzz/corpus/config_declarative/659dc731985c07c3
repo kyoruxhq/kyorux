@@ -1,0 +1,13 @@
+_format_version: '3.0'
+services:
+- name: termination
+  plugins:
+  - config:
+      message: Invalid
+      status_code: 406
+    name: request-termination
+  routes:
+  - name: custom-message
+    paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,72 @@
+id: request-transformer-expressions
+description: Evaluate Lua expressions against captures, repeated values and pre-function shared data.
+source:
+  path: spec/03-plugins/36-request-transformer/02-access_spec.lua
+  scenario: type function, arithmetic, shared and invalid calls
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: expressions
+          paths: ['~/users/(?P<user>[0-9]+)$']
+          plugins:
+            - name: pre-function
+              config:
+                access: ['kong.ctx.shared.my_version = "v2"']
+            - name: request-transformer
+              config:
+                replace:
+                  uri: '/$(shared.my_version)/$(10 * uri_captures.user)'
+                add:
+                  headers:
+                    - 'X-Choice:$(type(headers["X-Foo"]) == "table" and headers.x_foo[1] .. "-first" or headers.x_foo)'
+                    - 'X-Key:$(query_params[headers.key] or query_params.default)'
+                    - 'X-Count:$(#query_params.q)'
+                    - 'X-Flag:$(query_params.flag and true)-$(false)-$(nil)'
+                    - 'X-Function:$((function(v) return v:upper() end)(query_params.q[2]))'
+                    - 'X-Escape:$("a\098")'
+                    - 'X-Pattern:$((headers.authorization:gsub("^Bearer ", "")))-$(headers.authorization:match("%w+$"))'
+        - name: unavailable
+          paths: [/unavailable]
+          plugins:
+            - name: request-transformer
+              config:
+                add:
+                  headers: ['X-Result:$(string.sub(query_params.q, 1, 2))']
+        - name: invalid
+          paths: [/invalid]
+          plugins:
+            - name: request-transformer
+              config:
+                add:
+                  headers: ['X-Write-Attempt:$(shared.written = true)']
+steps:
+  - request:
+      method: GET
+      target: /users/7?q=one&q=two&flag&default=other
+      headers: [[x-foo, abc], [X-Foo, def], [key, missing], [Authorization, Bearer abc]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        target: /v2/70?q=one&q=two&flag&default=other
+        headers:
+          equals:
+            X-Choice: abc-first
+            X-Key: other
+            X-Count: '2'
+            X-Flag: 'true--'
+            X-Function: TWO
+            X-Escape: ab
+            X-Pattern: abc-abc
+  - request: {method: GET, target: '/unavailable?q=abc'}
+    expect:
+      response: {status: 500}
+      upstream: {count: 0}
+  - request: {method: GET, target: /invalid}
+    expect:
+      response: {status: 500}
+      upstream: {count: 0}

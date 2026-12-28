@@ -1,0 +1,37 @@
+id: traditional-headers
+description: Select the route with more matching headers over a route with a longer path.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: more headers has priority over longer paths
+requires: [http, router]
+router_flavor: traditional
+config:
+  _format_version: '3.0'
+  services:
+    - name: version
+      url: http://${ECHO_HOST}:${ECHO_PORT}/version
+      routes:
+        - name: longer
+          paths: [/my-route/hello]
+          headers: {x-version: [v1]}
+    - name: location
+      url: http://${ECHO_HOST}:${ECHO_PORT}/location
+      routes:
+        - name: two-headers
+          paths: [/my-route]
+          headers: {x-version: [v1], x-location: ['~*^us-east$']}
+steps:
+  - request:
+      method: GET
+      target: /my-route/hello
+      headers: [[X-Version, V1], [X-Location, US-EAST]]
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /location/hello}
+  - request:
+      method: GET
+      target: /my-route/hello
+      headers: [[X-Version, V1], [X-Location, US-WEST]]
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /version}

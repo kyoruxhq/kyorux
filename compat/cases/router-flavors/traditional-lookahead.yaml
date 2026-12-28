@@ -1,0 +1,52 @@
+id: traditional-lookahead
+description: Use an anchored PCRE path lookahead and an unanchored header lookbehind.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: "strips a [uri regex], extended with path lookahead and header lookbehind"
+requires: [http, router]
+router_flavor: traditional
+config:
+  _format_version: '3.0'
+  services:
+    - name: documents
+      url: http://${ECHO_HOST}:${ECHO_PORT}/documents
+      routes:
+        - name: published
+          paths: ['~/drafts/[0-9]+(?=/published)']
+          headers: {x-region: ['~*(?<=region-)east']}
+steps:
+  - request:
+      method: GET
+      target: /drafts/42/published
+      headers: [[X-Region, REGION-EAST]]
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /documents/published}
+  - request:
+      method: GET
+      target: /drafts/42/published%0Aignored
+      headers: [[X-Region, REGION-EAST]]
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /documents/published}
+  - request:
+      method: GET
+      target: /drafts/42/private
+      headers: [[X-Region, REGION-EAST]]
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /drafts/42/published
+      headers: [[X-Region, EAST]]
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /archive/drafts/42/published
+      headers: [[X-Region, REGION-EAST]]
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}

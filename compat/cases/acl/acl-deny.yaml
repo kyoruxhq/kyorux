@@ -1,0 +1,35 @@
+id: acl-deny
+description: Deny an authenticated consumer if any membership matches the deny list, and allow consumers with no memberships.
+source:
+  path: spec/03-plugins/18-acl/02-access_spec.lua
+  scenario: Multi lists / should not work when at least one of the ACLs denied; Simple lists / should work when not denied
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes: [{paths: [/]}]
+      plugins:
+        - name: key-auth
+        - name: acl
+          config: {allow: [], deny: [suspended, blocked], always_use_authenticated_groups: true}
+  consumers:
+    - username: blocked
+      acls: [{group: staff}, {group: blocked}]
+      keyauth_credentials: [{key: blocked-key}]
+    - username: ungrouped
+      keyauth_credentials: [{key: ungrouped-key}]
+steps:
+  - request: {method: GET, target: /, headers: [[apikey, blocked-key]]}
+    expect:
+      response: {status: 403, json: {message: You cannot consume this service}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /, headers: [[apikey, ungrouped-key]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-groups: ''}
+          absent: [x-authenticated-groups]

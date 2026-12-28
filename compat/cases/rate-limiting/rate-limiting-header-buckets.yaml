@@ -1,0 +1,108 @@
+id: rate-limiting-header-buckets
+description: Keep distinct buckets for two values of the configured header and preserve it upstream.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: blocks if exceeding limit (multiple header) / vary the value while keeping the configured header name
+requires: [http, router, rate-limiting-local]
+config:
+  _format_version: '3.0'
+  services:
+    - name: limited
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: limited
+          protocols: [http]
+          paths: [/test]
+          strip_path: true
+      plugins:
+        - name: rate-limiting
+          config:
+            policy: local
+            limit_by: header
+            header_name: test-header-1
+            day: 1
+# Allow the local counter increment timer to finish between requests.
+step_interval_ms: 100
+steps:
+  - request:
+      method: GET
+      target: /test
+      headers:
+        - [test-header-1, first]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset]
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+        headers:
+          equals:
+            test-header-1: first
+  - request:
+      method: GET
+      target: /test
+      headers:
+        - [test-header-1, first]
+    expect:
+      response:
+        status: 429
+        json: {message: API rate limit exceeded}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset, retry-after]
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /test
+      headers:
+        - [test-header-1, second]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset]
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+        headers:
+          equals:
+            test-header-1: second
+  - request:
+      method: GET
+      target: /test
+      headers:
+        - [test-header-1, second]
+    expect:
+      response:
+        status: 429
+        json: {message: API rate limit exceeded}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset, retry-after]
+      upstream: {count: 0}

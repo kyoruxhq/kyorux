@@ -1,0 +1,59 @@
+id: env-vaults
+description: Reuse a session across routes whose vault references resolve to the same environment variable.
+source:
+  path: spec/02-integration/02-cmd/14-vault_spec.lua
+  scenario: Direct env references use the node prefix and named env references use the entity prefix
+requires: [http, router]
+kong_conf: |
+  vaults = env
+  vault_env_prefix = P
+config:
+  _format_version: '3.0'
+  vaults:
+    - name: env
+      prefix: app-env
+      config: {prefix: PA}
+  services:
+    - name: vault-echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: node-vault
+          paths: [/node-vault]
+        - name: named-vault
+          paths: [/named-vault]
+  plugins:
+    - name: session
+      route: node-vault
+      config:
+        secret: "{vault://env/ath}"
+        cookie_name: vault_session
+    - name: session
+      route: named-vault
+      config:
+        secret: "{vault://app-env/th}"
+        cookie_name: vault_session
+    - name: key-auth
+      config: {anonymous: nobody}
+  consumers:
+    - username: nobody
+      plugins:
+        - name: request-termination
+          config: {status_code: 403, message: Forbidden}
+    - username: vault-user
+      keyauth_credentials: [{key: fixture}]
+steps:
+  - browser: {}
+    request: {method: GET, target: /named-vault}
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}
+  - browser: {}
+    request: {method: GET, target: /node-vault, headers: [[apikey, fixture]]}
+    expect:
+      response: {status: 200, headers: {present: [set-cookie]}}
+      upstream: {count: 1}
+  - browser: {}
+    request: {method: GET, target: /named-vault}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {x-consumer-username: vault-user}}}

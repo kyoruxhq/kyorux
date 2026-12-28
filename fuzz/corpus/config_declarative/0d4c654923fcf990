@@ -1,0 +1,34 @@
+_format_version: '3.0'
+services:
+- name: redis-failure
+  routes:
+  - name: tolerant
+    paths:
+    - /tolerant
+    plugins:
+    - config:
+        day: 1
+        policy: redis
+        redis:
+          host: 127.0.0.1
+          port: 0
+          timeout: 100
+      name: rate-limiting
+    protocols:
+    - http
+  - name: strict
+    paths:
+    - /strict
+    plugins:
+    - config:
+        day: 1
+        fault_tolerant: false
+        policy: redis
+        redis:
+          host: 127.0.0.1
+          port: 0
+          timeout: 100
+      name: rate-limiting
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}

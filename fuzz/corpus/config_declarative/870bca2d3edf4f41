@@ -1,0 +1,14 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - id: 11111111-2222-4333-8444-555555555555
+    name: cache
+    paths:
+    - /
+    plugins:
+    - config:
+        strategy: memory
+      name: proxy-cache
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

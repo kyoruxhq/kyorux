@@ -1,0 +1,32 @@
+id: router-flavors-cache-fields
+description: Distinguish repeated header values and query strings with spaced not in.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: Distinguish repeated header values and query strings with spaced not in.
+requires: [http, router]
+router_flavor: expressions
+config:
+  _format_version: '3.0'
+  routes:
+    - name: special
+      expression: 'net.src.ip not  in 192.0.2.0/24 && any(http.headers.x_mode) == "yes" && http.queries.flag == ""'
+      plugins:
+        - name: request-termination
+          config: {status_code: 204}
+steps:
+  - request: {method: GET, target: '/?flag=', headers: [[X-Mode, no], [X-Mode, yes]]}
+    expect:
+      response: {status: 204}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/?flag=true', headers: [[X-Mode, no], [X-Mode, yes]]}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/?flag=', headers: [[X-Mode, "no,yes"]]}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/?flag=', headers: [[X-Mode, yes], [X-Mode, no]]}
+    expect:
+      response: {status: 204}
+      upstream: {count: 0}

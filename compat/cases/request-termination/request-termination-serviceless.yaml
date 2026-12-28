@@ -1,0 +1,19 @@
+id: request-termination-serviceless
+description: Terminate a request on a route with no service.
+source:
+  path: spec/03-plugins/14-request-termination/02-access_spec.lua
+  scenario: status code and message / default status code and message with serviceless route
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  routes:
+    - name: serviceless
+      paths: [/]
+      plugins:
+        - name: request-termination
+          config: {}
+steps:
+  - request: {method: GET, target: /status/200}
+    expect:
+      response: {status: 503, json: {message: Service unavailable}}
+      upstream: {count: 0}

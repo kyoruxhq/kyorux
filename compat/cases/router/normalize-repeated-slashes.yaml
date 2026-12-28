@@ -1,0 +1,31 @@
+id: normalize-repeated-slashes
+description: Merge repeated path slashes and preserve the original forwarded path.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: matches against normalized URI with "//"
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: normalize
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: normalize
+          protocols: [http]
+          paths: [/foo/bar]
+          strip_path: false
+steps:
+  - request:
+      method: GET
+      target: /foo//bar
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /foo/bar
+        headers:
+          equals:
+            x-forwarded-path: /foo//bar

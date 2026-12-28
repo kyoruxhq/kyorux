@@ -1,0 +1,12 @@
+_format_version: '3.0'
+services:
+- name: strip
+  routes:
+  - name: strip
+    paths:
+    - /x/y/z
+    - /z/y/x
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}

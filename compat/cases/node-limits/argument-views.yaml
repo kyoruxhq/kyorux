@@ -1,0 +1,43 @@
+id: node-argument-views
+description: Key authentication reads bounded header, query and form tables.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: Credentials at and beyond configured argument limits
+requires: [http, router]
+kong_conf: |
+  lua_max_req_headers = 2
+  lua_max_uri_args = 2
+  lua_max_post_args = 2
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/auth]
+      plugins:
+        - name: key-auth
+          config: {key_in_query: true, key_in_body: true}
+  consumers:
+    - username: bob
+      keyauth_credentials:
+        - key: kong
+steps:
+  - request: {method: GET, target: /auth?a=1&apikey=kong}
+    expect: {response: {status: 200}, upstream: {count: 1}}
+  - request: {method: GET, target: /auth?a=1&a=2&apikey=kong}
+    expect: {response: {status: 401}, upstream: {count: 0}}
+  - request: {method: GET, target: /auth, headers: [[X-A, '1'], [X-B, '2'], [apikey, kong]]}
+    expect: {response: {status: 401}, upstream: {count: 0}}
+  - request:
+      method: POST
+      target: /auth
+      headers: [[Content-Type, application/x-www-form-urlencoded]]
+      body: a=1&a=2&apikey=kong
+    expect: {response: {status: 401}, upstream: {count: 0}}
+  - request:
+      method: POST
+      target: /auth
+      headers: [[Content-Type, application/x-www-form-urlencoded]]
+      body: a=1&apikey=kong
+    expect: {response: {status: 200}, upstream: {count: 1}}

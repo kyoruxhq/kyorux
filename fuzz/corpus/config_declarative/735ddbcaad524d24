@@ -1,0 +1,20 @@
+_format_version: '3.0'
+services:
+- name: general
+  routes:
+  - destinations:
+    - port: ${STREAM_PORT}
+    name: destination
+    protocols:
+    - tcp
+  url: tcp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}
+- name: specific
+  routes:
+  - destinations:
+    - port: ${STREAM_PORT}
+    name: source-and-destination
+    protocols:
+    - tcp
+    sources:
+    - ip: 0.0.0.0/0
+  url: tcp://${ECHO_HOST}:${STREAM_BACKEND_2_PORT}

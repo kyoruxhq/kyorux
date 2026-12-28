@@ -1,0 +1,56 @@
+id: upstream-target-weight-zero
+description: Route to the enabled target and return a ring-balancer error when every target has zero weight.
+source:
+  path: spec/02-integration/05-proxy/10-balancer/04-round-robin_spec.lua
+  scenario: failure due to targets all 0 weight #off
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  upstreams:
+    - name: live.pool.test
+      host_header: backend.pool.test
+      targets:
+        - target: '127.0.0.1:1'
+          weight: 0
+    - name: disabled.pool.test
+      targets:
+        - target: '${ECHO_HOST}:${ECHO_PORT}'
+          weight: 0
+  targets:
+    - upstream: live.pool.test
+      target: '${ECHO_HOST}:${ECHO_PORT}'
+  services:
+    - name: live
+      host: live.pool.test
+      retries: 0
+      routes:
+        - paths: [/live]
+        - paths: [/preserve]
+          preserve_host: true
+    - name: disabled
+      host: disabled.pool.test
+      retries: 0
+      routes:
+        - paths: [/disabled]
+steps:
+  - request: {method: GET, target: /live/check}
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream: {count: 1, target: /check}
+  - request:
+      method: GET
+      target: /preserve/check
+      headers: [[Host, client.pool.test:8080]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        target: /check
+        headers:
+          equals: {Host: 'client.pool.test:8080'}
+  - request: {method: GET, target: /disabled/check}
+    expect:
+      response:
+        status: 503
+        json: {message: failure to get a peer from the ring-balancer}
+      upstream: {count: 0}

@@ -1,0 +1,33 @@
+id: serverless-functions-header-exit
+description: Enforce PDK phase restrictions and replace the upstream response during header filtering.
+source:
+  path: spec/03-plugins/33-serverless-functions/04-phases_spec.lua
+  scenario: header_filter and service response access
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: service
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: header-exit
+          paths: [/header-exit]
+          plugins:
+            - name: post-function
+              config:
+                access:
+                  - |
+                    assert(not pcall(kong.service.response.get_status))
+                header_filter:
+                  - |
+                    assert(kong.service.response.get_status() == 200)
+                    return kong.response.exit(418, "header exit", {["X-Phase"] = "header_filter"})
+steps:
+  - request: {method: GET, target: /header-exit}
+    expect:
+      response:
+        status: 418
+        body: header exit
+        headers:
+          equals: {x-phase: header_filter}
+      upstream: {count: 1}

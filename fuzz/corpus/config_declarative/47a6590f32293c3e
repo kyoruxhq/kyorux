@@ -1,0 +1,15 @@
+_format_version: '3.0'
+services:
+- host: affinity.pool.test
+  name: affinity
+  routes:
+  - paths:
+    - /proxy
+upstreams:
+- algorithm: consistent-hashing
+  hash_on: cookie
+  hash_on_cookie: session
+  hash_on_cookie_path: /proxy
+  name: affinity.pool.test
+  targets:
+  - target: ${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,20 @@
+_format_version: '3.0'
+services:
+- name: short
+  routes:
+  - name: short
+    paths:
+    - /root
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/short
+- name: long
+  routes:
+  - name: long
+    paths:
+    - /root/fixture
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/long

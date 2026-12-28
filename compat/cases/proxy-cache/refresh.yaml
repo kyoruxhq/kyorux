@@ -1,0 +1,31 @@
+id: proxy-cache-refresh
+description: An entry retained beyond its cache TTL is refreshed through the upstream.
+source:
+  path: spec/03-plugins/31-proxy-cache/02-access_spec.lua
+  scenario: Respects cache TTL when storage TTL retains a stale entity.
+requires: [http, router]
+step_interval_ms: 2200
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          paths: [/]
+          plugins:
+            - name: proxy-cache
+              config: {strategy: memory, cache_ttl: 1, storage_ttl: 30}
+steps:
+  - request: {method: GET, target: /refresh}
+    expect:
+      response:
+        status: 200
+        headers: {equals: {X-Cache-Status: Miss}}
+      upstream: {count: 1}
+  - request: {method: GET, target: /refresh}
+    expect:
+      response:
+        status: 200
+        headers: {equals: {X-Cache-Status: Refresh}}
+      upstream: {count: 1}

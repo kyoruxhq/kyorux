@@ -1,0 +1,17 @@
+_format_version: '3.0'
+plugins:
+- config:
+    secret: '{vault://env/path}'
+  id: 00000000-0000-4000-8000-000000000026
+  instance_name: session-env
+  name: session
+services:
+- host: example.test
+  id: 00000000-0000-4000-8000-000000000020
+  name: tagged
+  tags:
+  - primary
+- host: example.test
+  id: 00000000-0000-4000-8000-000000000021
+  name: untagged
+  tags: []

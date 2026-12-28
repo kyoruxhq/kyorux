@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: echo
+  plugins:
+  - config:
+      secret_v1: client-secret
+    name: standard-webhooks
+  routes:
+  - paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

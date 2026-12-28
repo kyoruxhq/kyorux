@@ -1,0 +1,54 @@
+id: ai-proxy-anthropic
+description: Translate an OpenAI-shaped request and an Anthropic Messages response.
+source:
+  path: spec/03-plugins/38-ai-proxy/03-anthropic_integration_spec.lua
+  scenario: Anthropic chat response translation and API version
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: routed
+      url: http://${ECHO_HOST}:${ECHO_PORT}/unused
+      routes:
+        - {name: chat, paths: [/anthropic]}
+  plugins:
+    - name: ai-proxy
+      route: chat
+      config:
+        route_type: llm/v1/chat
+        model:
+          provider: anthropic
+          name: claude-2.1
+          options:
+            anthropic_version: '2023-06-01'
+            upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/anthropic
+steps:
+  - request:
+      method: POST
+      target: /anthropic
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"system","content":"Use plain text"},{"role":"user","content":"Hello"}],"max_tokens":8}'
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {x-kong-llm-model: anthropic/claude-2.1}
+        json:
+          model: claude-2.1
+          object: chat.completion
+          choices:
+            - index: 0
+              finish_reason: stop_sequence
+              message:
+                role: assistant
+                content: You cannot divide by zero because it is not a valid operation in mathematics.
+      upstream:
+        count: 1
+        target: /compat-ai/anthropic
+        headers:
+          equals: {anthropic-version: '2023-06-01'}
+        json:
+          system: Use plain text
+          max_tokens: 8
+          stream: false
+          messages: [{role: user, content: Hello}]

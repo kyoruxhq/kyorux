@@ -1,0 +1,36 @@
+id: acl-no-authentication
+description: Return Unauthorized without authentication and ignore client group headers. An ACL with no protocols stays inactive.
+source:
+  path: spec/03-plugins/18-acl/02-access_spec.lua
+  scenario: Simple lists / should fail when an authentication plugin is missing
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/active]
+          plugins:
+            - name: acl
+              config: {deny: [blocked]}
+        - paths: [/inactive]
+          plugins:
+            - name: acl
+              protocols: []
+              config: {deny: [blocked]}
+steps:
+  - request:
+      method: GET
+      target: /active
+      headers: [[x-consumer-groups, staff], [x-authenticated-groups, staff]]
+    expect:
+      response:
+        status: 401
+        json: {message: Unauthorized}
+        headers: {absent: [www-authenticate]}
+      upstream: {count: 0}
+  - request: {method: GET, target: /inactive}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}

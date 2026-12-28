@@ -1,0 +1,48 @@
+id: ai-proxy-preserve
+description: Preserve a provider-specific request body while applying Azure endpoint authentication.
+source:
+  path: spec/03-plugins/38-ai-proxy/05-azure_integration_spec.lua
+  scenario: Azure auth and operation passthrough
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: routed
+      url: http://${ECHO_HOST}:${ECHO_PORT}/unused
+      routes:
+        - {name: azure, paths: [/azure]}
+  plugins:
+    - name: ai-proxy
+      route: azure
+      config:
+        route_type: preserve
+        auth:
+          header_name: api-key
+          header_value: default-key
+          allow_override: true
+        model:
+          provider: azure
+          name: gpt-4
+          options:
+            azure_instance: fixture
+            azure_deployment_id: fixture
+            upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/chat
+            upstream_path: /compat-ai/chat
+steps:
+  - request:
+      method: POST
+      target: /azure
+      headers: [[Content-Type, application/json], [api-key, client-key]]
+      body: '{"input": ["hello"]}'
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {x-kong-llm-model: azure/gpt-4}
+        json: {object: chat.completion}
+      upstream:
+        count: 1
+        target: /compat-ai/chat?api-version=2023-05-15
+        headers:
+          equals: {api-key: client-key}
+        body: '{"input": ["hello"]}'

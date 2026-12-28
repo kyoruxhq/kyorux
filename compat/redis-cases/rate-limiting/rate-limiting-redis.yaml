@@ -1,0 +1,81 @@
+id: rate-limiting-redis
+description: Both Redis sync modes allow two requests and reject the third.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: blocks if exceeding limit, with realtime lookup and delayed sync
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: redis-limited
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: realtime
+          protocols: [http]
+          paths: [/realtime]
+          plugins:
+            - name: rate-limiting
+              config:
+                policy: redis
+                limit_by: ip
+                day: 2
+                fault_tolerant: false
+                redis: {host: '${ECHO_HOST}', port: 16379, password: rl-redis-test, database: 3}
+        - name: batched
+          protocols: [http]
+          paths: [/batched]
+          plugins:
+            - name: rate-limiting
+              config:
+                policy: redis
+                limit_by: ip
+                day: 2
+                sync_rate: 0.1
+                fault_tolerant: false
+                redis: {host: '${ECHO_HOST}', port: 16379, password: rl-redis-test, database: 3}
+step_interval_ms: 150
+steps:
+  - request: {method: GET, target: /realtime}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {ratelimit-limit: '2', ratelimit-remaining: '1'}
+      upstream: {count: 1, method: GET, target: /}
+  - request: {method: GET, target: /realtime}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {ratelimit-limit: '2', ratelimit-remaining: '0'}
+      upstream: {count: 1}
+  - request: {method: GET, target: /realtime}
+    expect:
+      response:
+        status: 429
+        json: {message: API rate limit exceeded}
+        headers:
+          present: [retry-after]
+      upstream: {count: 0}
+  - request: {method: GET, target: /batched}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {ratelimit-limit: '2', ratelimit-remaining: '1'}
+      upstream: {count: 1, method: GET, target: /}
+  - request: {method: GET, target: /batched}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {ratelimit-limit: '2', ratelimit-remaining: '0'}
+      upstream: {count: 1}
+  - request: {method: GET, target: /batched}
+    expect:
+      response:
+        status: 429
+        json: {message: API rate limit exceeded}
+        headers:
+          present: [retry-after]
+      upstream: {count: 0}

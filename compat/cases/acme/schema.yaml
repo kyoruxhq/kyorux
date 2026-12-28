@@ -1,0 +1,13 @@
+id: acme-schema-validation
+description: Reject an invalid ACME account email.
+source:
+  path: spec/03-plugins/29-acme/04-schema_spec.lua
+  scenario: rejects invalid email
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: acme
+      config:
+        account_email: notaemail
+config_error: [account_email, "invalid value: notaemail"]

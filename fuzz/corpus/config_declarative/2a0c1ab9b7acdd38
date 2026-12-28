@@ -1,0 +1,15 @@
+_format_version: '3.0'
+services:
+- name: tls-echo
+  routes:
+  - destinations:
+    - port: ${STREAM_PORT}
+    name: terminate
+    preserve_host: true
+    protocols:
+    - tls
+  url: tls://tls_backend
+upstreams:
+- name: tls_backend
+  targets:
+  - target: ${ECHO_HOST}:${STREAM_BACKEND_1_PORT}

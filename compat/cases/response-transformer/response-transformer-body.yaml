@@ -1,0 +1,29 @@
+id: response-transformer-body
+description: Transform an upstream JSON response with ordered typed changes and a response header.
+source:
+  path: spec/03-plugins/15-response-transformer/02-body_transformer_spec.lua
+  scenario: Remove, rename, replace, add and append with JSON types
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/]
+      plugins:
+        - name: response-transformer
+          config:
+            remove: {json: [body]}
+            rename: {json: ['method:verb']}
+            replace: {json: ['ok:false'], json_types: [boolean]}
+            add: {json: ['body:123'], json_types: [number], headers: ['X-Changed:yes']}
+            append: {json: ['verb:true'], json_types: [boolean]}
+steps:
+  - request: {method: GET, target: /test}
+    expect:
+      response:
+        status: 200
+        headers: {equals: {X-Changed: 'yes'}, absent: [Content-Length]}
+        json: {ok: false, body: 123, verb: [GET, true]}
+      upstream: {count: 1}

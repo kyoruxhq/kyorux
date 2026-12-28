@@ -1,0 +1,80 @@
+id: oidc-refresh-redis
+description: Share one rotation across overlapping requests and revoke the latest grant on stale logout.
+source:
+  path: spec/03-plugins/46-kyorux-oidc/06-login-flow_spec.lua
+  scenario: Share one rotation across overlapping requests and revoke the latest grant on stale logout.
+requires: [http, router, kyorux-oidc]
+config:
+  _format_version: '3.0'
+  services:
+    - name: web
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: app
+          paths: [/]
+      plugins:
+        - name: kyorux-oidc
+          config:
+            issuer: https://issuer.test
+            discovery_url: ${OIDC_PROVIDER}/browser
+            ssl_verify: false
+            auth_methods: [session, authorization_code]
+            client_id: gw
+            client_secret: secret
+            client_auth_method: client_secret_post
+            scopes: [openid, read]
+            session_secret: 'test only session secret 0123456789'
+            session_cookie_secure: false
+            session_storage: redis
+            redis: {host: '${ECHO_HOST}', port: 16379, password: rl-redis-test, database: 4}
+            redirect_uri: https://app.test/callback
+            logout_path: /logout
+            post_logout_redirect_uri: https://app.test/out
+            revoke_tokens_on_logout: true
+            forward_access_token: X-Access
+steps:
+  - request: {method: GET, target: /app}
+    browser: {authorize: expired}
+    expect:
+      response: {status: 302, headers: {present: [set-cookie, location]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {save: original}
+    expect:
+      response: {status: 302, headers: {equals: {location: /app}}}
+      upstream: {count: 0}
+  - request: {method: POST, target: /app}
+    browser: {during_refresh: replay, refresh: throttle, refresh_calls: 1, cross_check: true}
+    expect:
+      response: {status: 503}
+      upstream: {count: 0}
+  - request: {method: POST, target: /app}
+    browser: {refresh_calls: 1, cross_check: true}
+    expect:
+      response: {status: 503}
+      upstream: {count: 0}
+  - request: {method: POST, target: /app}
+    browser: {wait_ms: 5100, during_refresh: replay, refresh_calls: 2, save: rotated, cross_check: true}
+    expect:
+      response: {status: 200, headers: {present: [set-cookie]}}
+      upstream: {count: 1, headers: {equals: {x-credential-identifier: alice, x-access: at-2}, absent: [cookie]}}
+  - request: {method: POST, target: /app}
+    browser: {refresh_calls: 2, cross_check: true}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {x-credential-identifier: alice, x-access: at-2}, absent: [cookie]}}
+  - request: {method: POST, target: /app}
+    browser: {restore: original, refresh_calls: 2, cross_check: true}
+    expect:
+      response: {status: 200, headers: {present: [set-cookie]}}
+      upstream: {count: 1, headers: {equals: {x-credential-identifier: alice, x-access: at-2}, absent: [cookie]}}
+  - request: {method: POST, target: /logout}
+    browser: {restore: original, revoked: [rotated_refresh_token, rotated_access_token]}
+    expect:
+      response: {status: 302}
+      upstream: {count: 0}
+  - request: {method: POST, target: /app}
+    browser: {restore: rotated, refresh_calls: 2, cross_check: true}
+    expect:
+      response: {status: 401}
+      upstream: {count: 0}

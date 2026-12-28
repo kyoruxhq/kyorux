@@ -1,0 +1,30 @@
+_format_version: '3.0'
+services:
+- name: cors
+  plugins:
+  - config:
+      credentials: true
+      exposed_headers:
+      - x-auth-token
+      - x-other
+      headers:
+      - origin
+      - type
+      - accepts
+      max_age: 23
+      methods:
+      - GET
+      - PUT
+      origins:
+      - https://allowed.test
+      private_network: true
+    name: cors
+  - name: key-auth
+  routes:
+  - name: cors
+    paths:
+    - /
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

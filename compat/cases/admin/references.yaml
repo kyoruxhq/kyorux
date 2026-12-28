@@ -1,0 +1,141 @@
+id: admin-references
+description: Keep explicit empty tags and return a vault reference from the plugin configuration.
+source:
+  path: spec/02-integration/04-admin_api/15-off_spec.lua
+  scenario: Keep explicit empty tags and return a vault reference from the plugin configuration.
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  services:
+  - id: 00000000-0000-4000-8000-000000000020
+    name: tagged
+    host: example.test
+    tags:
+    - primary
+  - id: 00000000-0000-4000-8000-000000000021
+    name: untagged
+    host: example.test
+    tags: []
+  plugins:
+  - name: session
+    id: 00000000-0000-4000-8000-000000000026
+    instance_name: session-env
+    config:
+      secret: '{vault://env/path}'
+normalize:
+  response_json:
+  - /created_at
+  - /updated_at
+  - /data/0/created_at
+  - /data/0/updated_at
+  - /data/1/created_at
+  - /data/1/updated_at
+steps:
+- request:
+    method: GET
+    target: /services/untagged
+  expect:
+    response:
+      status: 200
+      json:
+        host: example.test
+        read_timeout: 60000
+        write_timeout: 60000
+        name: untagged
+        retries: 5
+        protocol: http
+        port: 80
+        connect_timeout: 60000
+        created_at: 1797135400
+        id: 00000000-0000-4000-8000-000000000021
+        tls_verify_depth: null
+        ca_certificates: null
+        enabled: true
+        client_certificate: null
+        updated_at: 1797135400
+        path: null
+        tls_verify: null
+        tags: []
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services?tags=primary
+  expect:
+    response:
+      status: 200
+      json:
+        data:
+        - host: example.test
+          read_timeout: 60000
+          write_timeout: 60000
+          name: tagged
+          retries: 5
+          protocol: http
+          port: 80
+          connect_timeout: 60000
+          created_at: 1797135400
+          id: 00000000-0000-4000-8000-000000000020
+          tls_verify_depth: null
+          ca_certificates: null
+          enabled: true
+          client_certificate: null
+          updated_at: 1797135400
+          path: null
+          tls_verify: null
+          tags:
+          - primary
+        next: null
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /plugins/session-env
+  expect:
+    response:
+      status: 200
+      json:
+        service: null
+        updated_at: 1797135400
+        instance_name: session-env
+        id: 00000000-0000-4000-8000-000000000026
+        config:
+          storage: cookie
+          idling_timeout: 900
+          rolling_timeout: 3600
+          absolute_timeout: 86400
+          cookie_path: /
+          cookie_domain: null
+          cookie_same_site: Strict
+          request_headers: null
+          stale_ttl: 10
+          remember: false
+          remember_cookie_name: remember
+          remember_rolling_timeout: 604800
+          remember_absolute_timeout: 2592000
+          secret: '{vault://env/path}'
+          response_headers: null
+          logout_methods:
+          - POST
+          - DELETE
+          logout_query_arg: session_logout
+          read_body_for_logout: false
+          logout_post_arg: session_logout
+          cookie_secure: true
+          cookie_http_only: true
+          audience: default
+          cookie_name: session
+        protocols:
+        - grpc
+        - grpcs
+        - http
+        - https
+        enabled: true
+        created_at: 1797135400
+        consumer: null
+        name: session
+        tags: null
+        route: null
+    upstream:
+      count: 0

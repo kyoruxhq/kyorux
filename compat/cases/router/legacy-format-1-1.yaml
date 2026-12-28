@@ -1,0 +1,34 @@
+id: legacy-format-1-1
+description: Normalize old prefix paths and recognize an implicit regex on a top-level route.
+source:
+  path: spec/01-unit/01-db/01-schema/11-declarative_config/04-on-the-fly-migration_spec.lua
+  scenario: routes handling for format version 1.1
+requires: [http, router]
+config:
+  _format_version: '1.1'
+  services:
+    - name: legacy
+      url: http://${ECHO_HOST}:${ECHO_PORT}/upstream
+  routes:
+    - name: legacy
+      service: legacy
+      paths: ['/files//old/%2e%2e/%61ssets', '/files/[0-9]+']
+steps:
+  - request: {method: GET, target: /files/assets/image}
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream: {count: 1, method: GET, target: /upstream/image}
+  - request: {method: GET, target: /files/42/image}
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream: {count: 1, method: GET, target: /upstream/image}
+  - request: {method: GET, target: '/files/[0-9]+'}
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

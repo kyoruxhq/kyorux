@@ -1,0 +1,22 @@
+_format_version: '3.0'
+services:
+- name: path-only
+  routes:
+  - name: path-only
+    paths:
+    - /route/detail
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/fallback
+- name: host-path
+  routes:
+  - hosts:
+    - domain.org
+    name: host-path
+    paths:
+    - /route
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/specific

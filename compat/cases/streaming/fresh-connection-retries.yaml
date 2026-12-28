@@ -1,0 +1,50 @@
+id: fresh-connection-retries
+description: Service retries apply when a fresh upstream closes or stalls before response headers.
+source:
+  path: spec/02-integration/05-proxy/10-balancer/01-healthchecks_spec.lua
+  scenario: Apply the configured upstream attempt budget to replayable requests
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: retry
+      url: http://${ECHO_HOST}:${ECHO_PORT}/close-first-attempt
+      retries: 1
+      routes:
+        - paths: [/retry]
+    - name: no-retry
+      url: http://${ECHO_HOST}:${ECHO_PORT}/close-first-attempt
+      retries: 0
+      routes:
+        - paths: [/no-retry]
+    - name: retry-timeout
+      url: http://${ECHO_HOST}:${ECHO_PORT}/stall-first-attempt
+      retries: 1
+      read_timeout: 200
+      routes:
+        - paths: [/retry-timeout]
+steps:
+  - request: {method: GET, target: /retry}
+    expect:
+      response: {status: 200, body: retried}
+      upstream: {count: 2, method: GET}
+  - request: {method: PUT, target: /retry, body: data}
+    expect:
+      response: {status: 200, body: retried}
+      upstream: {count: 2, method: PUT, body: data}
+  - request: {method: POST, target: /retry, body: data}
+    expect:
+      response: {status: 502}
+      upstream: {count: 1, method: POST, body: data}
+  - request: {method: GET, target: /no-retry}
+    expect:
+      response: {status: 502}
+      upstream: {count: 1, method: GET}
+  - request: {method: GET, target: /retry-timeout}
+    expect:
+      response: {status: 200, body: retried}
+      upstream: {count: 2, method: GET}
+  - request: {method: POST, target: /retry-timeout, body: data}
+    expect:
+      response: {status: 504}
+      upstream: {count: 1, method: POST, body: data}

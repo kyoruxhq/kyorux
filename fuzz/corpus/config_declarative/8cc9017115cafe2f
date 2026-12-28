@@ -1,0 +1,20 @@
+_format_version: '3.0'
+consumers:
+- acls:
+  - group: staff
+  keyauth_credentials:
+  - key: member-key
+  username: member
+services:
+- name: echo
+  plugins:
+  - name: key-auth
+  - config:
+      allow:
+      - staff
+      hide_groups_header: true
+    name: acl
+  routes:
+  - paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

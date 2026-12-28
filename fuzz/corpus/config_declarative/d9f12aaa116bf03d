@@ -1,0 +1,18 @@
+_format_version: '3.0'
+services:
+- name: first
+  routes:
+  - hosts:
+    - grpc1.test
+    name: first
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/first
+- name: second
+  routes:
+  - hosts:
+    - grpc2.test
+    name: second
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/second

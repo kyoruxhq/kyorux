@@ -1,0 +1,1 @@
+ALTER TABLE IF EXISTS ONLY "keyauth_credentials" ALTER "ws_id" SET DEFAULT NULL;

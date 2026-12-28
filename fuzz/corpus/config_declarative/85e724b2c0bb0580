@@ -1,0 +1,19 @@
+_format_version: '3.0'
+plugins:
+- config:
+    model:
+      name: claude-2.1
+      options:
+        anthropic_version: '2023-06-01'
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/anthropic
+      provider: anthropic
+    route_type: llm/v1/chat
+  name: ai-proxy
+  route: chat
+services:
+- name: routed
+  routes:
+  - name: chat
+    paths:
+    - /anthropic
+  url: http://${ECHO_HOST}:${ECHO_PORT}/unused

@@ -1,0 +1,122 @@
+id: kic-dbless-multipart-config
+description: Import a multipart file or form field, replay its raw hash, and preserve the active revision on rejection.
+source:
+  path: spec/02-integration/04-admin_api/15-off_spec.lua
+  scenario: DB-less imports, raw hash checking, and flattened errors extended to multipart uploads
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  services:
+    - {name: seed, host: localhost}
+steps:
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, 'multipart/form-data; boundary="fixture"']]
+      body: "--fixture\r\nContent-Disposition: form-data; name=\"config\"; filename=\"kong.yml\"\r\nContent-Type: application/yaml\r\n\r\n_format_version: '3.0'\nservices:\n  - {id: 4e3cb785-a8d0-5866-aa05-117f7c64f24d, name: next, host: localhost}\n\r\n--fixture--\r\n"
+    expect:
+      response:
+        status: 201
+        json:
+          services:
+            4e3cb785-a8d0-5866-aa05-117f7c64f24d: {name: next, host: localhost}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?check_hash=1
+      headers: [[Content-Type, application/yaml]]
+      body: "_format_version: '3.0'\nservices:\n  - {id: 4e3cb785-a8d0-5866-aa05-117f7c64f24d, name: next, host: localhost}\n"
+    expect:
+      response: {status: 304, body: ''}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?check_hash=0
+      headers: [[Content-Type, 'multipart/form-data; boundary=fixture']]
+      body: "--fixture\r\nContent-Disposition: form-data; name=\"config\"\r\n\r\nignored\r\n--fixture\r\nContent-Disposition: form-data; name=\"config\"\r\n\r\n_format_version: '3.0'\nservices:\n  - {id: 4e3cb785-a8d0-5866-aa05-117f7c64f24d, name: next, host: localhost}\n\r\n--fixture\r\nContent-Disposition: form-data; name=\"check_hash\"\r\n\r\n1\r\n--fixture--\r\n"
+    expect:
+      response: {status: 304, body: ''}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?flatten_errors=0
+      headers: [[Content-Type, 'multipart/form-data; boundary=fixture']]
+      body: "--fixture\r\nContent-Disposition: form-data; name=\"config\"; filename=\"kong.json\"\r\nContent-Type: application/json\r\n\r\n{\"_format_version\":\"3.0\",\"plugins\":[{\"name\":\"cors\",\"tags\":[\"k8s-name:fixture\"],\"config\":{\"origins\":1}}]}\r\n--fixture\r\nContent-Disposition: form-data; name=\"flatten_errors\"\r\n\r\nYeS\r\n--fixture--\r\n"
+    expect:
+      response:
+        status: 400
+        json:
+          code: 14
+          name: invalid declarative configuration
+          fields: {}
+          message: 'declarative config is invalid: {}'
+          flattened_errors:
+            - entity_type: plugin
+              entity_name: cors
+              entity_tags: [k8s-name:fixture]
+              errors:
+                - {type: field, field: config.origins, message: expected an array}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, 'multipart/form-data; boundary=fixture']]
+      body: "--fixture\r\nContent-Disposition: form-data; name=\"upload\"\r\n\r\nignored\r\n--fixture--\r\n"
+    expect:
+      response: {status: 400, json: {message: expected a declarative configuration}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, 'multipart/mixed; boundary=fixture']]
+      body: "--fixture\r\nContent-Disposition: form-data; name=\"config\"\r\n\r\n_format_version: '3.0'\r\n--fixture--\r\n"
+    expect:
+      response: {status: 415}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, 'multipart/form-data; boundary=fixture']]
+      body: "--fixture\r\nContent-Disposition: form-data; name=\"config\"\r\n\r\n_format_version: '3.0'\r\n--fixture\r\nContent-Disposition: form-data; name=\"extra\"\r\n\r\ntruncated"
+    expect:
+      response: {status: 400, json: {message: expected a declarative configuration}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, 'multipart/form-data; boundary=fixture']]
+      body: "--fixture\r\nContent-Disposition: form-data; name=\"config\"\r\n\r\n\r\n--fixture--\r\n"
+    expect:
+      response:
+        status: 400
+        json: &expected_object
+          code: 14
+          name: invalid declarative configuration
+          fields: {error: 'failed parsing declarative configuration: expected an object'}
+          message: 'declarative config is invalid: {error="failed parsing declarative configuration: expected an object"}'
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config
+      headers: [[Content-Type, 'multipart/form-data; boundary=fixture']]
+      body: "--fixture\r\nContent-Disposition: form-data; name=\"config\"\r\n\r\n42\r\n--fixture--\r\n"
+    expect:
+      response: {status: 400, json: *expected_object}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /config?check_hash=1
+      headers: [[Content-Type, multipart/form-data]]
+      body: "_format_version: '3.0'\nservices:\n  - {id: 4e3cb785-a8d0-5866-aa05-117f7c64f24d, name: next, host: localhost}\n"
+    expect:
+      response: {status: 304, body: ''}
+      upstream: {count: 0}
+  - request: {method: GET, target: /services/next}
+    expect:
+      response: {status: 200, json: {name: next}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /services/seed}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}

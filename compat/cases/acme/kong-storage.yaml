@@ -1,0 +1,14 @@
+id: acme-dbless-storage
+description: Reject the database-backed ACME storage in DB-less mode.
+source:
+  path: spec/03-plugins/29-acme/02-kong_storage_spec.lua
+  scenario: kong storage cannot be used with dbless mode
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: acme
+      config:
+        account_email: example@example.test
+        storage: kong
+config_error: [storage, "storage can't be used with dbless mode"]

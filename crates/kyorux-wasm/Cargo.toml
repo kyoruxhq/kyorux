@@ -1,0 +1,34 @@
+[package]
+name = "kyorux-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kyorux-plugin-check = { path = "../../sdk/kyorux-plugin-check", features = ["component"] }
+nix.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+kyorux-pdk.workspace = true
+kyorux-router.workspace = true
+kyorux-plugins.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tracing.workspace = true
+uuid.workspace = true
+http.workspace = true
+openssl.workspace = true
+serde_json.workspace = true
+# Compile raw components with Cranelift and run them without WASI. The async
+# fiber APIs let a synchronous WIT import await host I/O during access.
+wasmtime = { version = "=48.0.12", default-features = false, features = ["async", "component-model", "cranelift", "runtime"] }
+
+[dev-dependencies]
+tracing-subscriber.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros"] }
+wit-component = "0.254.2"

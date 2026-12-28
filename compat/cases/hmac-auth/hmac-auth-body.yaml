@@ -1,0 +1,66 @@
+id: hmac-auth-body
+description: Verify the signed raw request target, date and digest before authenticating the consumer.
+source:
+  path: spec/03-plugins/19-hmac-auth/03-access_spec.lua
+  scenario: POST with a digest and a tampered body
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: alice
+      hmacauth_credentials:
+        - username: client
+          secret: client-secret
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/verify]
+          strip_path: false
+      plugins:
+        - name: hmac-auth
+          config:
+            clock_skew: 4102444800
+            enforce_headers: [digest]
+            validate_request_body: true
+            realm: test
+steps:
+  - request:
+      method: POST
+      target: /verify?a=%2F
+      body: hello
+      headers:
+        - [Date, 'Tue, 15 Nov 1994 08:12:31 GMT']
+        - [Digest, 'SHA-256=LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=']
+        - [Authorization, 'Hmac username="client", algorithm="hmac-sha256", headers="date @request-target digest", signature="vDu/pb9HnKacsxqCjV99wdHKLuZwHLXZWwIHb7EfePE="']
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        body: hello
+        headers:
+          absent: [Authorization]
+          equals: {X-Consumer-Username: alice, X-Credential-Identifier: client}
+  - request:
+      method: POST
+      target: /verify?a=%2F
+      body: changed
+      headers:
+        - [Date, 'Tue, 15 Nov 1994 08:12:31 GMT']
+        - [Digest, 'SHA-256=LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=']
+        - [Authorization, 'Hmac username="client", algorithm="hmac-sha256", headers="date @request-target digest", signature="vDu/pb9HnKacsxqCjV99wdHKLuZwHLXZWwIHb7EfePE="']
+    expect:
+      response:
+        status: 401
+        headers: {equals: {WWW-Authenticate: 'hmac realm="test"'}}
+        json: {message: HMAC signature does not match}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /verify
+      headers: [[Authorization, invalid]]
+    expect:
+      response:
+        status: 401
+        json: {message: 'HMAC signature cannot be verified, a valid date or x-date header is required for HMAC Authentication'}
+      upstream: {count: 0}

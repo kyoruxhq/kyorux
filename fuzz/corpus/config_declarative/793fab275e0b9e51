@@ -1,0 +1,12 @@
+_format_version: '3.0'
+routes:
+- name: trusted
+  paths:
+  - /trusted
+  plugins:
+  - config:
+      access:
+      - "local bit = require \"bit\"\nreturn kong.response.exit(200, {\n  flags =\
+        \ bit.bor(1, 2),\n  io_available = type(io.open) == \"function\",\n  value\
+        \ = loadstring(\"return 5\")()\n})\n"
+    name: post-function

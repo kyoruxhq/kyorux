@@ -1,0 +1,39 @@
+_format_version: '3.0'
+services:
+- name: empty-short
+  routes:
+  - hosts: []
+    name: empty-short
+    paths:
+    - /empty
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/empty-short
+- name: empty-long
+  routes:
+  - name: empty-long
+    paths:
+    - /empty/detail
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/empty-long
+- name: omitted-short
+  routes:
+  - name: omitted-short
+    paths:
+    - /omitted
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/omitted-short
+- name: omitted-long
+  routes:
+  - name: omitted-long
+    paths:
+    - /omitted/detail
+    protocols:
+    - http
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/omitted-long

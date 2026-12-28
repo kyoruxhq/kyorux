@@ -1,0 +1,19 @@
+_format_version: '3.0'
+routes:
+- name: allowlist
+  paths:
+  - /allowlist
+  plugins:
+  - config:
+      access:
+      - 'local json = require "cjson.safe"
+
+        local allowed = json.decode(''{"value":6}'').value
+
+        local blocked = pcall(require, "io")
+
+        return kong.response.exit(200, {value = bit.band(7, allowed), blocked = not
+        blocked})
+
+        '
+    name: pre-function

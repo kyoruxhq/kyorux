@@ -1,0 +1,83 @@
+id: oauth2-schema
+description: Validate Kong's OAuth2 schema and credential redirects through the Admin API.
+source:
+  path: spec/03-plugins/25-oauth2/01-schema_spec.lua
+  scenario: grant selection, mandatory scope, and refresh lifetime validation
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  consumers:
+    - username: app
+steps:
+  - request:
+      method: POST
+      target: /schemas/plugins/validate
+      headers: [[Content-Type, application/json]]
+      body: '{"name":"oauth2","config":{"enable_password_grant":true}}'
+    expect:
+      response: {status: 200, json: {message: schema validation successful}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /schemas/plugins/validate
+      headers: [[Content-Type, application/json]]
+      body: '{"name":"oauth2","config":{"enable_password_grant":true,"mandatory_scope":true}}'
+    expect:
+      response:
+        status: 400
+        json:
+          code: 2
+          name: schema violation
+          fields:
+            config:
+              scopes: required field missing
+              '@entity': ["failed conditional validation given value of field 'mandatory_scope'"]
+          message: |-
+            2 schema violations (config.@entity: {
+              "failed conditional validation given value of field 'mandatory_scope'"
+            }; config.scopes: required field missing)
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /schemas/plugins/validate
+      headers: [[Content-Type, application/json]]
+      body: '{"name":"oauth2","config":{"enable_password_grant":true,"persistent_refresh_token":true}}'
+    expect:
+      response:
+        status: 400
+        json:
+          code: 2
+          name: schema violation
+          fields: {config: {persistent_refresh_token: unknown field}}
+          message: 'schema violation (config.persistent_refresh_token: unknown field)'
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /schemas/plugins/validate
+      headers: [[Content-Type, application/json]]
+      body: '{"name":"oauth2","config":{"enable_authorization_code":true,"refresh_token_ttl":252979200}}'
+    expect:
+      response:
+        status: 400
+        json:
+          code: 2
+          name: schema violation
+          fields: {config: {refresh_token_ttl: value should be between 0 and 100000000}}
+          message: 'schema violation (config.refresh_token_ttl: value should be between 0 and 100000000)'
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /consumers/app/oauth2
+      headers: [[Content-Type, application/json]]
+      body: '{"name":"app","redirect_uris":["not-valid","https://example.test/finish#fragment"]}'
+    expect:
+      response:
+        status: 400
+        json:
+          code: 2
+          name: schema violation
+          fields:
+            redirect_uris: ["cannot parse 'not-valid'", "fragment not allowed in 'https://example.test/finish#fragment'"]
+          message: "2 schema violations (redirect_uris.1: cannot parse 'not-valid'; redirect_uris.2: fragment not allowed in 'https://example.test/finish#fragment')"
+      upstream: {count: 0}

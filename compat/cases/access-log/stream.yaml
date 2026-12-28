@@ -1,0 +1,26 @@
+id: access-log-stream-basic
+description: The basic stream access format logs protocol, session status, bytes and duration.
+source:
+  path: spec/01-unit/04-prefix_handler_spec.lua
+  scenario: basic access log format
+requires: [http, router]
+kong_conf: |
+  proxy_stream_access_log = logs/compat-access.log basic
+access_log:
+  file: logs/compat-access.log
+  lines:
+    - '@client@ [@time@] TCP 200 6 6 @latency@'
+config:
+  _format_version: '3.0'
+  services:
+  - name: echo
+    url: 'tcp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}'
+    routes:
+    - name: logged
+      protocols: [tcp]
+      destinations: [{port: '${STREAM_PORT}'}]
+stream:
+  listen: tcp
+  backends: [tcp]
+  exchanges:
+  - {send: hello, backend: 1}

@@ -1,0 +1,13 @@
+id: acl-jwt-flat-consumer-schema
+description: Check explicit consumer references on ACL and JWT.
+source:
+  path: spec/03-plugins/18-acl/01-api_spec.lua
+  scenario: Consumer field is constrained in the plugin schema.
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  consumers: [{username: member}]
+  plugins:
+    - {name: acl, consumer: member, config: {allow: [staff]}}
+    - {name: jwt, consumer: member}
+config_error: [consumer, value must be null]

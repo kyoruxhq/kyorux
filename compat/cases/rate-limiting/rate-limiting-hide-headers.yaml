@@ -1,0 +1,51 @@
+id: rate-limiting-hide-headers
+description: Omit rate-limit and retry headers on both allowed and rejected requests.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: hide_client_headers (single ip)
+requires: [http, router, rate-limiting-local]
+config:
+  _format_version: '3.0'
+  services:
+    - name: limited
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: limited
+          protocols: [http]
+          paths: [/test]
+          strip_path: true
+      plugins:
+        - name: rate-limiting
+          config:
+            policy: local
+            limit_by: ip
+            day: 1
+            hide_client_headers: true
+# Allow the local counter increment timer to finish between requests.
+step_interval_ms: 100
+steps:
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          absent: [ratelimit-limit, ratelimit-remaining, ratelimit-reset, x-ratelimit-limit-day, x-ratelimit-remaining-day,
+            retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 429
+        json: {message: API rate limit exceeded}
+        headers:
+          absent: [ratelimit-limit, ratelimit-remaining, ratelimit-reset, x-ratelimit-limit-day, x-ratelimit-remaining-day,
+            retry-after]
+      upstream: {count: 0}

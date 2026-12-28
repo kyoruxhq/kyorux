@@ -1,0 +1,25 @@
+_format_version: '3.0'
+plugins:
+- config:
+    auth:
+      allow_override: true
+      header_name: api-key
+      header_value: default-key
+    model:
+      name: gpt-4
+      options:
+        azure_deployment_id: fixture
+        azure_instance: fixture
+        upstream_path: /compat-ai/chat
+        upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/chat
+      provider: azure
+    route_type: preserve
+  name: ai-proxy
+  route: azure
+services:
+- name: routed
+  routes:
+  - name: azure
+    paths:
+    - /azure
+  url: http://${ECHO_HOST}:${ECHO_PORT}/unused

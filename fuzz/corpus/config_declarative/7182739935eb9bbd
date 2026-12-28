@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: hosts
+  routes:
+  - hosts:
+    - domain-with-headers-1.org
+    - domain-with-headers-2.org
+    name: hosts
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/matched

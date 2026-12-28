@@ -1,0 +1,22 @@
+_format_version: '3.0'
+services:
+- name: low
+  routes:
+  - name: low
+    paths:
+    - ~/status/(?P<foo>re)
+    protocols:
+    - http
+    regex_priority: 0
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/low
+- name: high
+  routes:
+  - name: high
+    paths:
+    - ~/status/(re)
+    protocols:
+    - http
+    regex_priority: 4
+    strip_path: true
+  url: http://${ECHO_HOST}:${ECHO_PORT}/high

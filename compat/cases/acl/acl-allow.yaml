@@ -1,0 +1,50 @@
+id: acl-allow
+description: Run ACL after key-auth, allow any matching group, and forward all memberships in DAO order.
+source:
+  path: spec/03-plugins/18-acl/02-access_spec.lua
+  scenario: Multi lists / should work when one of the ACLs is allowed; should fail when not allowed
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes: [{paths: [/]}]
+      plugins:
+        - name: acl
+          config: {allow: [admins, owners], deny: []}
+        - name: key-auth
+  consumers:
+    - username: member
+      id: 11111111-1111-4111-8111-111111111111
+      acls: [{group: common}, {group: admins}]
+      keyauth_credentials: [{key: member-key}]
+    - username: other
+      acls: [{group: Admins}]
+      keyauth_credentials: [{key: other-key}]
+    - username: ungrouped
+      keyauth_credentials: [{key: ungrouped-key}]
+  acls:
+    - {consumer: member, group: staff}
+steps:
+  - request:
+      method: GET
+      target: /
+      headers: [[apikey, member-key], [x-consumer-groups, supplied]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            x-consumer-groups: admins, staff, common
+            x-consumer-username: member
+          absent: [x-authenticated-groups, apikey]
+  - request: {method: GET, target: /, headers: [[apikey, other-key]]}
+    expect:
+      response: {status: 403, json: {message: You cannot consume this service}}
+      upstream: {count: 0}
+  - request: {method: GET, target: /, headers: [[apikey, ungrouped-key]]}
+    expect:
+      response: {status: 403, json: {message: You cannot consume this service}}
+      upstream: {count: 0}

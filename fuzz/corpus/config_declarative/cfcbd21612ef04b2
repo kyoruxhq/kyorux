@@ -1,0 +1,22 @@
+_format_version: '3.0'
+services:
+- name: version
+  routes:
+  - headers:
+      x-version:
+      - v1
+    name: longer
+    paths:
+    - /my-route/hello
+  url: http://${ECHO_HOST}:${ECHO_PORT}/version
+- name: location
+  routes:
+  - headers:
+      x-location:
+      - ~*^us-east$
+      x-version:
+      - v1
+    name: two-headers
+    paths:
+    - /my-route
+  url: http://${ECHO_HOST}:${ECHO_PORT}/location

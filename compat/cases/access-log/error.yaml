@@ -1,0 +1,24 @@
+id: access-log-error
+description: Keep the client path without query data after an upstream failure.
+source:
+  path: spec/02-integration/05-proxy/90-kyorux_access_log_spec.lua
+  scenario: Keep the client path without query data after an upstream failure.
+requires: [http, router]
+kong_conf: |
+  proxy_access_log = logs/compat-access.log
+access_log:
+  file: logs/compat-access.log
+  lines:
+    - '@client@ - - [@time@] "HEAD /original/path HTTP/1.1" 502 0 "-" "compat-client" kong_request_id: "@id@"'
+config:
+  _format_version: '3.0'
+  services:
+    - name: unavailable
+      url: http://127.0.0.1:1
+      retries: 0
+      routes: [{paths: [/original]}]
+steps:
+  - request: {method: HEAD, target: '/original/path?token=hidden', headers: [[User-Agent, compat-client]]}
+    expect:
+      response: {status: 502}
+      upstream: {count: 0}

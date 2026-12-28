@@ -1,0 +1,7 @@
+_format_version: '3.0'
+plugins:
+- config:
+    account_email: admin@example.test
+    domains:
+    - example.test
+  name: acme

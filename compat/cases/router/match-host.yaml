@@ -1,0 +1,58 @@
+id: match-host
+description: Choose the service for the matching HTTP Host.
+source:
+  path: spec/02-integration/05-proxy/02-router_spec.lua
+  scenario: restricts a route to its 'hosts' if specified (HTTP adaptation)
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: first
+      url: http://${ECHO_HOST}:${ECHO_PORT}/first
+      routes:
+        - name: first
+          protocols: [http]
+          hosts: [grpc1.test]
+    - name: second
+      url: http://${ECHO_HOST}:${ECHO_PORT}/second
+      routes:
+        - name: second
+          protocols: [http]
+          hosts: [grpc2.test]
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, grpc1.test]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /first
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, grpc2.test]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /second
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, wrong.test]
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

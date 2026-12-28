@@ -1,0 +1,68 @@
+id: proxy-cache-memory
+description: The memory strategy replays a response before upstream selection and keeps HEAD separate.
+source:
+  path: spec/03-plugins/31-proxy-cache/02-access_spec.lua
+  scenario: Caches a simple request, replays the body and bypasses unsupported methods.
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          id: 11111111-2222-4333-8444-555555555555
+          paths: [/]
+          strip_path: false
+          plugins:
+            - name: proxy-cache
+              config: {strategy: memory}
+steps:
+  - request: {method: GET, target: /data}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Miss
+            X-Cache-Key: 0513ad6477c8ee9e80294d12b5bad9c237d0ea13ff00644eb7df9d57cf1e88bd
+          absent: [Age]
+        json: {method: GET, target: /data}
+      upstream: {count: 1, method: GET, target: /data}
+  - request: {method: GET, target: /data}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Hit
+            X-Cache-Key: 0513ad6477c8ee9e80294d12b5bad9c237d0ea13ff00644eb7df9d57cf1e88bd
+          present: [Age]
+        json: {method: GET, target: /data}
+      upstream: {count: 0}
+  - request: {method: HEAD, target: /data}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals:
+            X-Cache-Status: Miss
+            X-Cache-Key: 19fc43e61bc229ae4974efa99e0d21bf3a8adc303e6cd1aa885ab7858333c8d3
+        body: ""
+      upstream: {count: 1, method: HEAD}
+  - request: {method: HEAD, target: /data}
+    expect:
+      response:
+        status: 200
+        headers: {equals: {X-Cache-Status: Miss}}
+        body: ""
+      upstream: {count: 1, method: HEAD}
+  - request: {method: POST, target: /data, body: ignored}
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {X-Cache-Status: Bypass}
+          absent: [X-Cache-Key, Age]
+        json: {method: POST, body: ignored}
+      upstream: {count: 1, method: POST, body: ignored}

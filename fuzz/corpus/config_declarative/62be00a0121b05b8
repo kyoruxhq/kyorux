@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: normalize
+  routes:
+  - name: normalize
+    paths:
+    - /endel%2Fst
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

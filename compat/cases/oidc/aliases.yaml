@@ -1,0 +1,38 @@
+id: oidc-aliases
+description: Clear mixed separators on a skipped preflight.
+source:
+  path: spec/03-plugins/46-kyorux-oidc/03-access_spec.lua
+  scenario: Clear mixed separators on a skipped preflight.
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: api
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: api
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: kyorux-oidc
+          config:
+            issuer: https://issuer.test
+            audiences: [api]
+            ssl_verify: false
+            discovery_url: ${OIDC_PROVIDER}/.well-known/openid-configuration
+            run_on_preflight: false
+            forward_access_token: X-Forwarded-Access
+            forward_id_token: X-Forwarded-Identity
+            upstream_headers:
+              - {header: X-Account-Name, claim: sub}
+steps:
+  - request:
+      method: OPTIONS
+      target: /api
+      headers: [[X_Account-Name, fake], [X-Forwarded_Access, fake], [X_Forwarded_Identity, fake], [X-Consumer_Id, fake], [X_Authenticated_Groups, fake]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          absent: [x_account-name, x-forwarded_access, x_forwarded_identity, x-consumer_id, x_authenticated_groups]

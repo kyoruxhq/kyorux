@@ -1,0 +1,18 @@
+_format_version: '3.0'
+services:
+- name: cors
+  plugins:
+  - config:
+      origins:
+      - http://exact.test:80
+      - ^https://(.*[.])?regex\.test(:(443|9000))?$
+      - host\.test
+    name: cors
+  routes:
+  - name: cors
+    paths:
+    - /
+    protocols:
+    - http
+    strip_path: false
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,12 @@
+_format_version: '3.0'
+services:
+- name: termination
+  plugins:
+  - config:
+      status_code: 204
+    name: request-termination
+  routes:
+  - name: no-content
+    paths:
+    - /
+  url: http://${ECHO_HOST}:${ECHO_PORT}

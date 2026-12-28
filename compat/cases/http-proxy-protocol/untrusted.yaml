@@ -1,0 +1,32 @@
+id: http-proxy-protocol-untrusted
+description: Ignore PROXY assertions and forwarded port from an untrusted peer.
+source:
+  path: spec/02-integration/05-proxy/03-upstream_headers_spec.lua
+  scenario: Original peer and effective address with the PROXY protocol
+requires: [http, router]
+kong_conf: |
+  proxy_listen = 0.0.0.0:${PROXY_PORT} proxy_protocol
+  real_ip_header = proxy_protocol
+  trusted_ips = 192.0.2.0/24
+  port_maps = 8091:${PROXY_PORT}
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/echo]
+          plugins:
+            - name: ip-restriction
+              config: {deny: [203.0.113.5]}
+steps:
+  - request:
+      method: GET
+      target: /echo
+      connection_prefix_base64: "UFJPWFkgVENQNCAyMDMuMC4xMTMuNSAxOTIuMC4yLjIgMzEyMzQgODQ0Mw0K"
+      headers: [[X-Forwarded-Port, "7443"]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers: {equals: {x-forwarded-port: "8091"}}

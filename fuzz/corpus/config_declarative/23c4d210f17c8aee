@@ -1,0 +1,11 @@
+_format_version: '3.0'
+services:
+- name: port
+  routes:
+  - hosts:
+    - domain-3.org:321
+    name: port
+    preserve_host: true
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/matched

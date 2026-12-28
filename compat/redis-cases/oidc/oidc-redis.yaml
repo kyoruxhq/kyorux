@@ -1,0 +1,72 @@
+id: oidc-redis
+description: Enforce single-use state and share sessions and logout across engines through Redis.
+source:
+  path: spec/03-plugins/46-kyorux-oidc/06-login-flow_spec.lua
+  scenario: Redis session login, activity, copied cookie replay and logout
+requires: [http, router, kyorux-oidc]
+step_interval_ms: 1100
+config:
+  _format_version: '3.0'
+  services:
+    - name: web
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: app
+          paths: [/]
+      plugins:
+        - name: kyorux-oidc
+          config:
+            issuer: https://issuer.test
+            discovery_url: ${OIDC_PROVIDER}/browser
+            ssl_verify: false
+            auth_methods: [session, authorization_code]
+            refresh_tokens: false
+            client_id: gw
+            client_secret: secret
+            client_auth_method: client_secret_post
+            scopes: [openid, read]
+            session_secret: 'test only session secret 0123456789'
+            session_cookie_secure: false
+            session_storage: redis
+            redis: {host: '${ECHO_HOST}', port: 16379, password: rl-redis-test, database: 4}
+            redirect_uri: https://app.test/callback
+            logout_path: /logout
+            post_logout_redirect_uri: https://app.test/out
+            revoke_tokens_on_logout: true
+            revoke_token_types: [access_token]
+            forward_access_token: X-Access
+steps:
+  - request: {method: GET, target: /app}
+    browser: {authorize: success, save: pending}
+    expect:
+      response: {status: 302, headers: {present: [set-cookie, location]}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {save: logged-in}
+    expect:
+      response: {status: 302, headers: {equals: {location: /app}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '${OIDC_CALLBACK}'}
+    browser: {restore: pending}
+    expect:
+      response: {status: 401, headers: {absent: [set-cookie]}}
+      upstream: {count: 0}
+  - request: {method: POST, target: /app}
+    browser: {restore: logged-in, cross_check: true}
+    expect:
+      response: {status: 200, headers: {present: [set-cookie]}}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-credential-identifier: alice, x-access: at-1}
+          absent: [cookie]
+  - request: {method: POST, target: /logout}
+    browser: {end_session: 'https://app.test/out', revoked: [access_token]}
+    expect:
+      response: {status: 302, headers: {present: [location, set-cookie]}}
+      upstream: {count: 0}
+  - request: {method: POST, target: /app}
+    browser: {restore: logged-in, cross_check: true}
+    expect:
+      response: {status: 401}
+      upstream: {count: 0}

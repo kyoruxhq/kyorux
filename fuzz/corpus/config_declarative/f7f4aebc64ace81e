@@ -1,0 +1,37 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - methods:
+    - GET
+    name: user
+    paths:
+    - ~/users/(?P<user>[^/]+)(?:/(?P<scope>[^/]+))?$
+    plugins:
+    - config:
+        add:
+          headers:
+          - X-Old:$(headers.x_source)
+          - X-Query:$(query_params.q)
+          - X-Optional:$(query_params.optional or "fallback")
+          querystring:
+          - name:$(uri_captures["user"])
+          - source:$(headers["X-Remove"])
+          - chosen:$(query_params.dup[2])
+          - literal:$('$(uri_captures.user)')
+          - capture:$(uri_captures[0])
+        http_method: POST
+        remove:
+          headers:
+          - x-remove
+          querystring:
+          - q
+          - dup
+        replace:
+          headers:
+          - x-source:new
+          uri: /v2/$(uri_captures[1])/$(uri_captures.scope)
+      name: request-transformer
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/service

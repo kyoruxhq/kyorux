@@ -1,0 +1,10 @@
+_format_version: '3.0'
+services:
+- name: suffix
+  routes:
+  - hosts:
+    - '*.route.com'
+    name: suffix
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}/matched

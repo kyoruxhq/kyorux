@@ -1,0 +1,56 @@
+id: custom-vault-session
+description: Reuse a session across direct and JSON subfield references to a custom Lua vault.
+source:
+  path: spec/02-integration/02-cmd/02-start_stop_spec.lua
+  scenario: DB-less can reference secrets in declarative configuration
+requires: [http, router]
+kong_conf: |
+  vaults = bundled,mocksocket
+  lua_package_path = ${VAULT_DIR}/?.lua;${VAULT_DIR}/?/init.lua;;
+  vault_mocksocket_prefix = TEST_
+config:
+  _format_version: '3.0'
+  services:
+    - name: vault-echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: node-vault
+          paths: [/node-vault]
+        - name: named-vault
+          paths: [/named-vault]
+  plugins:
+    - name: session
+      route: node-vault
+      config:
+        secret: "{vault://mocksocket/session-secret}"
+        cookie_name: vault_session
+    - name: session
+      route: named-vault
+      config:
+        secret: "{vault://mocksocket/session/key#2}"
+        cookie_name: vault_session
+    - name: key-auth
+      config: {anonymous: nobody}
+  consumers:
+    - username: nobody
+      plugins:
+        - name: request-termination
+          config: {status_code: 403, message: Forbidden}
+    - username: vault-user
+      keyauth_credentials: [{key: fixture}]
+steps:
+  - browser: {}
+    request: {method: GET, target: /named-vault}
+    expect:
+      response: {status: 403}
+      upstream: {count: 0}
+  - browser: {}
+    request: {method: GET, target: /node-vault, headers: [[apikey, fixture]]}
+    expect:
+      response: {status: 200, headers: {present: [set-cookie]}}
+      upstream: {count: 1}
+  - browser: {}
+    request: {method: GET, target: /named-vault}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, headers: {equals: {x-consumer-username: vault-user}}}

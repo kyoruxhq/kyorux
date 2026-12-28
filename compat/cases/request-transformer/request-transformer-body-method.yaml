@@ -1,0 +1,49 @@
+id: request-transformer-body-method
+description: Copy form data when changing POST to GET and create JSON on an empty GET changed to POST.
+source:
+  path: spec/03-plugins/36-request-transformer/02-access_spec.lua
+  scenario: HTTP method with a request body
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/copy]
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                http_method: GET
+                replace: {body: ['name:updated']}
+        - paths: [/create]
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                http_method: POST
+                add:
+                  headers: ['Content-Type:application/json']
+                  body: ['key:value']
+steps:
+  - request:
+      method: POST
+      target: /copy?hello=world
+      headers: [[Content-Type, application/x-www-form-urlencoded]]
+      body: name=marco
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        method: GET
+        target: /copy?hello=world&name=marco
+        body: name=updated
+  - request: {method: GET, target: /create}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        method: POST
+        headers: {equals: {Content-Type: application/json, Content-Length: '15'}}
+        body: '{"key":"value"}'

@@ -1,0 +1,26 @@
+[package]
+name = "kyorux-router"
+description = "Kong route translation, matching and upstream URI construction"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+atc-router.workspace = true
+form_urlencoded.workspace = true
+pcre2.workspace = true
+regex.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "plain_routes"
+harness = false

@@ -1,0 +1,28 @@
+id: acl-group-header-encoding
+description: Preserve group names for membership checks and escape control characters in the generated header.
+source:
+  path: spec/03-plugins/18-acl/02-access_spec.lua
+  scenario: Simple lists / should send x-consumer-groups header when hide_groups_header flag false (header encoding)
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes: [{paths: [/]}]
+      plugins:
+        - name: key-auth
+        - name: acl
+          config: {allow: ["équipe\n\r\tProjet"]}
+  consumers:
+    - username: member
+      acls: [{group: "équipe\n\r\tProjet"}]
+      keyauth_credentials: [{key: member-key}]
+steps:
+  - request: {method: GET, target: /, headers: [[apikey, member-key]]}
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-groups: "équipe%0A%0D\tProjet"}

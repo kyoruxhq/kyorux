@@ -1,0 +1,2 @@
+proxy_access_log = logs/compat-access.log kong_log_format
+kyorux_access_log_query = on

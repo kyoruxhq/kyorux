@@ -1,0 +1,61 @@
+id: aws-lambda-gateway
+description: Build API Gateway events with a routed path, named captures, multivalue fields and encoded bodies.
+source:
+  path: spec/03-plugins/27-aws-lambda/05-aws-serializer_spec.lua
+  scenario: API Gateway request context and regex captures
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: unused
+      url: http://${ECHO_HOST}:${ECHO_PORT}/rewritten
+      routes:
+        - name: gateway
+          paths: ['~/v(?<version>\d+)']
+          strip_path: true
+  plugins:
+    - name: aws-lambda
+      route: gateway
+      config:
+        aws_key: fixture-key
+        aws_secret: fixture-secret
+        aws_region: us-east-1
+        function_name: compat-echo
+        host: ${ECHO_HOST}
+        port: ${ECHO_PORT}
+        disable_https: true
+        awsgateway_compatible: true
+        empty_arrays_mode: correct
+steps:
+  - request:
+      method: POST
+      target: /v42/tail?flag&value=one&value=two&space=a+b
+      headers:
+        - [Host, sample.test]
+        - [User-Agent, corpus]
+        - [X-Repeat, first]
+        - [X-Repeat, second]
+      body: hello
+    expect:
+      response:
+        status: 200
+        json:
+          version: '1.0'
+          path: /rewritten/tail
+          httpMethod: POST
+          headers: {x-repeat: first, user-agent: corpus}
+          multiValueHeaders: {x-repeat: [first, second], user-agent: [corpus]}
+          pathParameters: {version: '42'}
+          queryStringParameters: {flag: true, value: one, space: a b}
+          multiValueQueryStringParameters: {flag: [true], value: [one, two], space: [a b]}
+          body: aGVsbG8=
+          isBase64Encoded: true
+          requestContext:
+            path: /rewritten/tail
+            resourcePath: /rewritten/tail
+            protocol: HTTP/1.1
+            httpMethod: POST
+            domainName: sample.test
+            domainPrefix: sample
+            identity: {userAgent: corpus}
+      upstream: {count: 1, method: POST}

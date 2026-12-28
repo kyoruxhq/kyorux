@@ -1,0 +1,61 @@
+id: rate-limiting-custom-error
+description: Return the configured 404 and message when the local limit is exceeded.
+source:
+  path: spec/03-plugins/23-rate-limiting/04-access_spec.lua
+  scenario: blocks with a custom error code and message
+requires: [http, router, rate-limiting-local]
+config:
+  _format_version: '3.0'
+  services:
+    - name: limited
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: limited
+          protocols: [http]
+          paths: [/test]
+          strip_path: true
+      plugins:
+        - name: rate-limiting
+          config:
+            policy: local
+            limit_by: ip
+            day: 1
+            error_code: 404
+            error_message: Fake Not Found
+# Allow the local counter increment timer to finish between requests.
+step_interval_ms: 100
+steps:
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset]
+          absent: [retry-after]
+      upstream:
+        count: 1
+        method: GET
+        target: /
+  - request:
+      method: GET
+      target: /test
+    expect:
+      response:
+        status: 404
+        json: {message: Fake Not Found}
+        headers:
+          equals:
+            x-ratelimit-limit-day: '1'
+            x-ratelimit-remaining-day: '0'
+            ratelimit-limit: '1'
+            ratelimit-remaining: '0'
+          present: [ratelimit-reset, retry-after]
+      upstream: {count: 0}

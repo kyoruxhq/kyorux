@@ -1,0 +1,53 @@
+id: host-port
+description: Require the configured Host port and forward the original authority.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: host + port and no any-port route (HTTP proxy adaptation)
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: port
+      url: http://${ECHO_HOST}:${ECHO_PORT}/matched
+      routes:
+        - name: port
+          protocols: [http]
+          preserve_host: true
+          hosts: ['domain-3.org:321']
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, 'domain-3.org:321']
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched
+        headers:
+          equals:
+            host: domain-3.org:321
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, 'domain-3.org:322']
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, domain-3.org]
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

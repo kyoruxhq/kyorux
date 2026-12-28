@@ -1,0 +1,49 @@
+id: ai-response-transformer-instructions
+description: Use LLM instructions to replace the response status, headers and body.
+source:
+  path: spec/03-plugins/40-ai-response-transformer/02-integration_spec.lua
+  scenario: Parse status, headers and body from OpenAI's response
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: upstream
+      url: http://${ECHO_HOST}:${ECHO_PORT}/response
+      routes:
+        - {name: transform, paths: [/response]}
+  plugins:
+    - name: ai-response-transformer
+      route: transform
+      config:
+        prompt: Convert the upstream response to XML.
+        parse_llm_response_json_instructions: true
+        llm:
+          route_type: llm/v1/chat
+          model:
+            provider: openai
+            name: gpt-3.5-turbo
+            options:
+              upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/instructions
+steps:
+  - request:
+      method: POST
+      target: /response
+      headers: [[Content-Type, application/json]]
+      body: '{"persons":[{"name":"Kong A"},{"name":"Kong B"}]}'
+    expect:
+      response:
+        status: 209
+        headers:
+          equals: {content-type: application/xml}
+        body: |-
+          <persons>
+            <person>
+              <name>Kong A</name>
+              <age>62</age>
+            </person>
+            <person>
+              <name>Kong B</name>
+              <age>84</age>
+            </person>
+          </persons>
+      upstream: {count: 2, method: POST}

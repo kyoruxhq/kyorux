@@ -1,0 +1,60 @@
+id: request-transformer-operations
+description: Apply all five header and query operations in order, preserving duplicates.
+source:
+  path: spec/03-plugins/36-request-transformer/02-access_spec.lua
+  scenario: remove, rename, replace, add and append headers and query parameters
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: request
+          paths: [/request]
+          protocols: [http]
+          strip_path: false
+          plugins:
+            - name: request-transformer
+              config:
+                remove:
+                  headers: [X-Discard, X-Reinsert]
+                  querystring: [discard, reinsert]
+                rename:
+                  headers: ['X-Old:X-Renamed', 'X-Missing:X-Unused', 'recase:Recase']
+                  querystring: ['old:renamed', 'missing:unused']
+                replace:
+                  headers: ['X-Renamed:replacement', 'X-Missing:ignored', 'Host:other.test']
+                  querystring: ['renamed:replacement', 'missing:ignored']
+                add:
+                  headers: ['X-Renamed:ignored', 'X-Reinsert:added', 'Host:ignored.test']
+                  querystring: ['renamed:ignored', 'reinsert:added value']
+                append:
+                  headers: ['X-Renamed:extra', 'X-Dup:#literal']
+                  querystring: ['renamed:extra', 'dup:a:b']
+steps:
+  - request:
+      method: GET
+      target: /request?renamed=overwritten&old=original&dup=one&dup=two&discard=1&reinsert=1&flag&empty=&raw=%ff&case=1&Case=2
+      headers:
+        - [X-Discard, '1']
+        - [X-Reinsert, original]
+        - [x-old, original]
+        - [x-renamed, overwritten]
+        - [X-Dup, one]
+        - [x-dup, two]
+        - [recase, recased]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        method: GET
+        target: /request?Case=2&case=1&dup=one&dup=two&dup=a%3Ab&empty=&flag&raw=%FF&reinsert=added%20value&renamed=replacement&renamed=extra
+        headers:
+          absent: [X-Discard, X-Old, X-Missing, X-Unused]
+          equals:
+            Host: other.test
+            X-Dup: [one, two, '#literal']
+            X-Renamed: [replacement, extra]
+            X-Reinsert: added
+            Recase: recased

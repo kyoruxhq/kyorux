@@ -1,0 +1,21 @@
+_format_version: '3.0'
+services:
+- name: shared
+  plugins:
+  - config:
+      limit_by: ip
+      policy: local
+      year: 2
+    name: rate-limiting
+  routes:
+  - name: proxied
+    paths:
+    - /proxied
+  - name: local
+    paths:
+    - /local
+    plugins:
+    - config:
+        status_code: 418
+      name: request-termination
+  url: http://${ECHO_HOST}:${ECHO_PORT}

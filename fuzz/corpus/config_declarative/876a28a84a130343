@@ -1,0 +1,16 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - name: cache
+    paths:
+    - /
+    plugins:
+    - config:
+        content_type:
+        - application/*
+        request_method:
+        - POST
+        strategy: memory
+      name: proxy-cache
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,52 @@
+id: ai-prompt-template-properties
+description: Render a named template with escaped properties and report missing substitutions.
+source:
+  path: spec/03-plugins/43-ai-prompt-template/02-integration_spec.lua
+  scenario: Template rendering, escaping and untemplated requests
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: upstream
+      url: http://${ECHO_HOST}:${ECHO_PORT}/template
+      routes:
+        - {name: template, paths: [/template]}
+  plugins:
+    - name: ai-prompt-template
+      route: template
+      config:
+        allow_untemplated_requests: false
+        templates:
+          - name: hello
+            template: '{"messages":[{"role":"system","content":"Hi {{person}}"}]}'
+steps:
+  - request:
+      method: POST
+      target: /template
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":"{template://hello}","properties":{"person":"Alice \"A\""}}'
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        json: {messages: [{role: system, content: 'Hi Alice "A"'}]}
+  - request:
+      method: POST
+      target: /template
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":"{template://hello}"}'
+    expect:
+      response:
+        status: 400
+        json: {error: {message: 'missing template parameters: [person]'}}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /template
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"user","content":"Hello"}]}'
+    expect:
+      response:
+        status: 400
+        json: {error: {message: this LLM route only supports templated requests}}
+      upstream: {count: 0}

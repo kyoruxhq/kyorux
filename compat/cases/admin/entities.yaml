@@ -1,0 +1,499 @@
+id: admin-entities
+description: Read active entities, page by primary key, filter tags, and reject DB-less writes.
+source:
+  path: spec/02-integration/04-admin_api/15-off_spec.lua
+  scenario: Read active entities, page by primary key, filter tags, and reject DB-less writes.
+requires: [http, router]
+admin: true
+config:
+  _format_version: '3.0'
+  services:
+  - id: 00000000-0000-4000-8000-000000000001
+    name: alpha
+    host: example.test
+    tags:
+    - one
+    - two
+    routes:
+    - id: 00000000-0000-4000-8000-000000000004
+      name: route-a
+      paths:
+      - /a
+      tags:
+      - one
+      plugins:
+      - id: 00000000-0000-4000-8000-000000000005
+        name: request-termination
+        instance_name: stopper
+        config:
+          status_code: 418
+  - id: 00000000-0000-4000-8000-000000000002
+    name: beta
+    host: other.test
+    tags:
+    - two
+  - id: 00000000-0000-4000-8000-000000000003
+    name: gamma
+    host: third.test
+    tags:
+    - three
+steps:
+- request:
+    method: GET
+    target: /services/alpha
+  expect:
+    response:
+      status: 200
+      json:
+        host: example.test
+        read_timeout: 60000
+        write_timeout: 60000
+        name: alpha
+        retries: 5
+        protocol: http
+        port: 80
+        connect_timeout: 60000
+        created_at: 1797134998
+        id: 00000000-0000-4000-8000-000000000001
+        tls_verify_depth: null
+        ca_certificates: null
+        enabled: true
+        client_certificate: null
+        updated_at: 1797134998
+        path: null
+        tls_verify: null
+        tags:
+        - one
+        - two
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services/00000000-0000-4000-8000-000000000002
+  expect:
+    response:
+      status: 200
+      json:
+        host: other.test
+        read_timeout: 60000
+        write_timeout: 60000
+        name: beta
+        retries: 5
+        protocol: http
+        port: 80
+        connect_timeout: 60000
+        created_at: 1797134998
+        id: 00000000-0000-4000-8000-000000000002
+        tls_verify_depth: null
+        ca_certificates: null
+        enabled: true
+        client_certificate: null
+        updated_at: 1797134998
+        path: null
+        tls_verify: null
+        tags:
+        - two
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /routes/route-a/service
+  expect:
+    response:
+      status: 200
+      json:
+        host: example.test
+        read_timeout: 60000
+        write_timeout: 60000
+        name: alpha
+        retries: 5
+        protocol: http
+        port: 80
+        connect_timeout: 60000
+        created_at: 1797134998
+        id: 00000000-0000-4000-8000-000000000001
+        tls_verify_depth: null
+        ca_certificates: null
+        enabled: true
+        client_certificate: null
+        updated_at: 1797134998
+        path: null
+        tls_verify: null
+        tags:
+        - one
+        - two
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services/alpha/routes/route-a
+  expect:
+    response:
+      status: 200
+      json:
+        created_at: 1797134998
+        updated_at: 1797134998
+        https_redirect_status_code: 426
+        name: route-a
+        regex_priority: 0
+        hosts: null
+        protocols:
+        - http
+        - https
+        service:
+          id: 00000000-0000-4000-8000-000000000001
+        paths:
+        - /a
+        methods: null
+        path_handling: v0
+        sources: null
+        headers: null
+        request_buffering: true
+        response_buffering: true
+        destinations: null
+        preserve_host: false
+        id: 00000000-0000-4000-8000-000000000004
+        strip_path: true
+        snis: null
+        tags:
+        - one
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /routes/route-a/plugins/stopper
+  expect:
+    response:
+      status: 200
+      json:
+        service: null
+        updated_at: 1797134998
+        instance_name: stopper
+        id: 00000000-0000-4000-8000-000000000005
+        config:
+          trigger: null
+          echo: false
+          content_type: null
+          body: null
+          status_code: 418
+          message: null
+        protocols:
+        - grpc
+        - grpcs
+        - http
+        - https
+        enabled: true
+        created_at: 1797134998
+        consumer: null
+        name: request-termination
+        tags: null
+        route:
+          id: 00000000-0000-4000-8000-000000000004
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /plugins/stopper
+  expect:
+    response:
+      status: 200
+      json:
+        service: null
+        updated_at: 1797134998
+        instance_name: stopper
+        id: 00000000-0000-4000-8000-000000000005
+        config:
+          trigger: null
+          echo: false
+          content_type: null
+          body: null
+          status_code: 418
+          message: null
+        protocols:
+        - grpc
+        - grpcs
+        - http
+        - https
+        enabled: true
+        created_at: 1797134998
+        consumer: null
+        name: request-termination
+        tags: null
+        route:
+          id: 00000000-0000-4000-8000-000000000004
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services/missing
+  expect:
+    response:
+      status: 404
+      json:
+        message: Not found
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services?size=abc
+  expect:
+    response:
+      status: 400
+      json:
+        message: size must be a number
+        name: invalid size
+        code: 9
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services?offset=bad!
+  expect:
+    response:
+      status: 400
+      json:
+        message: '''bad!'' is not a valid offset: bad base64 encoding'
+        name: invalid offset
+        code: 7
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services?tags=a,b/c
+  expect:
+    response:
+      status: 400
+      json:
+        options:
+          tags: invalid filter syntax
+        code: 11
+        name: invalid options
+        message: 'invalid option (tags: invalid filter syntax)'
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services?size=1&tags=one,two
+  expect:
+    response:
+      status: 200
+      json:
+        offset: c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMQA
+        data:
+        - host: example.test
+          read_timeout: 60000
+          write_timeout: 60000
+          name: alpha
+          retries: 5
+          protocol: http
+          port: 80
+          connect_timeout: 60000
+          created_at: 1797134998
+          id: 00000000-0000-4000-8000-000000000001
+          tls_verify_depth: null
+          ca_certificates: null
+          enabled: true
+          client_certificate: null
+          updated_at: 1797134998
+          path: null
+          tls_verify: null
+          tags:
+          - one
+          - two
+        next: /services?offset=c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMQA&tags=one%2Ctwo&size=1
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services?offset=c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMQA&tags=one%2Ctwo&size=1
+  expect:
+    response:
+      status: 200
+      json:
+        offset: c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMgA
+        data: []
+        next: /services?offset=c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMgA&tags=one%2Ctwo&size=1
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services?size=1&tags=two/three
+  expect:
+    response:
+      status: 200
+      json:
+        offset: c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMQA
+        data:
+        - host: example.test
+          read_timeout: 60000
+          write_timeout: 60000
+          name: alpha
+          retries: 5
+          protocol: http
+          port: 80
+          connect_timeout: 60000
+          created_at: 1797134998
+          id: 00000000-0000-4000-8000-000000000001
+          tls_verify_depth: null
+          ca_certificates: null
+          enabled: true
+          client_certificate: null
+          updated_at: 1797134998
+          path: null
+          tls_verify: null
+          tags:
+          - one
+          - two
+        next: /services?offset=c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMQA&tags=two%2Fthree&size=1
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services?offset=c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMQA&tags=two%2Fthree&size=1
+  expect:
+    response:
+      status: 200
+      json:
+        offset: c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMgA
+        data:
+        - host: other.test
+          read_timeout: 60000
+          write_timeout: 60000
+          name: beta
+          retries: 5
+          protocol: http
+          port: 80
+          connect_timeout: 60000
+          created_at: 1797134998
+          id: 00000000-0000-4000-8000-000000000002
+          tls_verify_depth: null
+          ca_certificates: null
+          enabled: true
+          client_certificate: null
+          updated_at: 1797134998
+          path: null
+          tls_verify: null
+          tags:
+          - two
+        next: /services?offset=c2VydmljZXN8KnwqfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMgA&tags=two%2Fthree&size=1
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services/alpha/routes?size=1
+  expect:
+    response:
+      status: 200
+      json:
+        offset: cm91dGVzfDBkYzZmNDViLThmOGQtNDBkMi1hNTA0LTQ3MzU0NGVlMTkwYnxzZXJ2aWNlfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMXwwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDQA
+        data:
+        - created_at: 1797134998
+          updated_at: 1797134998
+          https_redirect_status_code: 426
+          name: route-a
+          regex_priority: 0
+          hosts: null
+          protocols:
+          - http
+          - https
+          service:
+            id: 00000000-0000-4000-8000-000000000001
+          paths:
+          - /a
+          methods: null
+          path_handling: v0
+          sources: null
+          headers: null
+          request_buffering: true
+          response_buffering: true
+          destinations: null
+          preserve_host: false
+          id: 00000000-0000-4000-8000-000000000004
+          strip_path: true
+          snis: null
+          tags:
+          - one
+        next: /services/alpha/routes?offset=cm91dGVzfDBkYzZmNDViLThmOGQtNDBkMi1hNTA0LTQ3MzU0NGVlMTkwYnxzZXJ2aWNlfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMXwwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDQA
+    upstream:
+      count: 0
+- request:
+    method: GET
+    target: /services/alpha/routes?offset=cm91dGVzfDBkYzZmNDViLThmOGQtNDBkMi1hNTA0LTQ3MzU0NGVlMTkwYnxzZXJ2aWNlfDAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMXwwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDQA
+  expect:
+    response:
+      status: 200
+      json:
+        data: []
+        next: null
+    upstream:
+      count: 0
+- request:
+    method: POST
+    target: /services
+    headers:
+    - - content-type
+      - application/json
+    body: '{"host": "fourth.test"}'
+  expect:
+    response:
+      status: 405
+      json:
+        message: cannot create 'services' entities when not using a database
+        name: operation unsupported
+        code: 12
+    upstream:
+      count: 0
+- request:
+    method: PUT
+    target: /services/beta
+    headers:
+    - - content-type
+      - application/json
+    body: '{"host": "new.test"}'
+  expect:
+    response:
+      status: 405
+      json:
+        message: cannot create or update 'services' entities by 'name' when not using a database
+        name: operation unsupported
+        code: 12
+    upstream:
+      count: 0
+- request:
+    method: DELETE
+    target: /services/00000000-0000-4000-8000-000000000002
+  expect:
+    response:
+      status: 405
+      json:
+        message: cannot remove 'services' entities when not using a database
+        name: operation unsupported
+        code: 12
+    upstream:
+      count: 0
+- request:
+    method: PATCH
+    target: /services/alpha/routes/route-a
+    headers:
+    - - content-type
+      - application/json
+    body: '{"strip_path": false}'
+  expect:
+    response:
+      status: 405
+      json:
+        message: cannot update 'routes' entities by 'name' when not using a database
+        name: operation unsupported
+        code: 12
+    upstream:
+      count: 0
+normalize:
+  response_json:
+  - /created_at
+  - /data/0/created_at
+  - /data/0/updated_at
+  - /data/1/created_at
+  - /data/1/updated_at
+  - /data/2/created_at
+  - /data/2/updated_at
+  - /updated_at

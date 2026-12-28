@@ -1,0 +1,56 @@
+id: proxy-cache-cache-control
+description: Only-if-cached returns a local 504, while a response without freshness is bypassed.
+source:
+  path: spec/03-plugins/31-proxy-cache/02-access_spec.lua
+  scenario: Respects Cache-Control including only-if-cached on a miss.
+requires: [http, router]
+normalize:
+  response_body_request_id: true
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: "http://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: cache
+          paths: [/]
+          plugins:
+            - name: proxy-cache
+              config: {strategy: memory, cache_control: true}
+steps:
+  - request:
+      method: GET
+      target: /no-freshness
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {X-Cache-Status: Bypass}
+          present: [X-Cache-Key]
+          absent: [Age]
+      upstream: {count: 1}
+  - request:
+      method: GET
+      target: /no-freshness
+      headers: [[Cache-Control, only-if-cached], [Accept, text/plain]]
+    expect:
+      response:
+        status: 504
+        headers:
+          present: [X-Cache-Key]
+          absent: [X-Cache-Status, Age]
+        body: |
+          The upstream server is timing out
+          request_id: ${REQUEST_ID}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /no-freshness
+      headers: [[Cache-Control, "no-cache, only-if-cached"]]
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {X-Cache-Status: Bypass}
+          absent: [X-Cache-Key, Age]
+      upstream: {count: 1}

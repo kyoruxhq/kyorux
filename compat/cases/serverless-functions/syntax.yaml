@@ -1,0 +1,15 @@
+id: serverless-functions-syntax
+description: Reject invalid Lua syntax without executing valid chunks.
+source:
+  path: spec/03-plugins/33-serverless-functions/01-schema_spec.lua
+  scenario: a valid and invalid function
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: pre-function
+      config:
+        access: ["error('this is never run during validation')", "print("]
+config_error:
+  - "error parsing pre-function:"
+  - "unexpected symbol near '<eof>'"

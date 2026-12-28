@@ -1,0 +1,26 @@
+id: traditional-legacy-format
+description: Migrate a legacy implicit regex and apply traditional v1 path joining.
+source:
+  path: spec/01-unit/01-db/01-schema/11-declarative_config/04-on-the-fly-migration_spec.lua
+  scenario: migrate a pre-3.0 route before compiling it with the traditional router
+requires: [http, router]
+router_flavor: traditional
+config:
+  _format_version: '1.1'
+  services:
+    - name: legacy
+      url: http://${ECHO_HOST}:${ECHO_PORT}/upstream
+  routes:
+    - name: legacy
+      service: legacy
+      paths: ['/files/[0-9]+%2ejson']
+      path_handling: v1
+steps:
+  - request: {method: GET, target: /files/42.jsonextra}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /upstreamextra}
+  - request: {method: GET, target: /files/42xjsonextra}
+    expect:
+      response: {status: 404}
+      upstream: {count: 0}

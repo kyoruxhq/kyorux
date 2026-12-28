@@ -1,0 +1,43 @@
+id: traditional-host-priority
+description: Prefer a matching exact host and select port-specific wildcards using the request scheme.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: prefers port-specific even for http default port and plain host takes precedence
+requires: [http, router]
+router_flavor: traditional
+config:
+  _format_version: '3.0'
+  services:
+    - name: any-port
+      url: http://${ECHO_HOST}:${ECHO_PORT}/wildcard
+      routes:
+        - name: any-port
+          hosts: ['*.example.test']
+    - name: default-port
+      url: http://${ECHO_HOST}:${ECHO_PORT}/port
+      routes:
+        - name: default-port
+          hosts: ['*.example.test:80']
+    - name: literal
+      url: http://${ECHO_HOST}:${ECHO_PORT}/exact
+      routes:
+        - name: literal
+          hosts: [api.example.test]
+          methods: [GET]
+steps:
+  - request: {method: GET, target: /route, headers: [[Host, api.example.test]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /exact/route}
+  - request: {method: POST, target: /route, headers: [[Host, api.example.test]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /port/route}
+  - request: {method: GET, target: /route, headers: [[Host, 'other.example.test:81']]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /wildcard/route}
+  - request: {method: GET, target: /route, headers: [[Host, other.example.test]]}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1, target: /port/route}

@@ -1,0 +1,80 @@
+id: http-proxy-protocol-forwarded
+description: Use the trusted PROXY source for rate limits and preserve the original peer in a forwarded chain.
+source:
+  path: spec/02-integration/05-proxy/03-upstream_headers_spec.lua
+  scenario: Original peer and effective address with the PROXY protocol
+requires: [http, router]
+kong_conf: |
+  proxy_listen = 0.0.0.0:${PROXY_PORT} proxy_protocol
+  real_ip_header = proxy_protocol
+  trusted_ips = 0.0.0.0/0
+  port_maps = 8091:${PROXY_PORT}
+  proxy_server = http://127.0.0.1:1
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/echo]
+          plugins:
+            - name: rate-limiting
+              config: {policy: local, limit_by: ip, day: 1}
+        - paths: [/ports]
+          plugins:
+            - name: pre-function
+              config:
+                access:
+                  - |
+                    return kong.response.exit(200, {
+                      client = kong.client.get_forwarded_ip(),
+                      source_port = kong.client.get_forwarded_port(),
+                      remote_port = ngx.var.remote_port,
+                      public_port = kong.request.get_forwarded_port(),
+                      original = kong.client.get_ip() == ngx.var.realip_remote_addr
+                    })
+step_interval_ms: 100
+steps:
+  - request:
+      method: GET
+      target: /echo
+      connection_prefix_base64: "UFJPWFkgVENQNCAyMDMuMC4xMTMuNSAxOTIuMC4yLjIgMzEyMzQgODQ0Mw0K"
+      headers: [[X-Forwarded-Proto, https], [X-Forwarded-Host, public.test], [X-Forwarded-Path, /external], [X-Forwarded-Prefix, /prefix], [X-Real-IP, 192.0.2.1]]
+    expect:
+      response: {status: 200}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            x-real-ip: "203.0.113.5"
+            x-forwarded-for: "203.0.113.5"
+            x-forwarded-port: "8091"
+            x-forwarded-proto: https
+            x-forwarded-host: public.test
+            x-forwarded-path: /external
+            x-forwarded-prefix: /prefix
+  - request:
+      method: GET
+      target: /echo
+      connection_prefix_base64: "UFJPWFkgVENQNCAyMDMuMC4xMTMuNSAxOTIuMC4yLjIgMzEyMzQgODQ0Mw0K"
+    expect: {response: {status: 429}, upstream: {count: 0}}
+  - request:
+      method: GET
+      target: /echo
+      connection_prefix_base64: "UFJPWFkgVU5LTk9XTg0K"
+    expect: {response: {status: 200}, upstream: {count: 1}}
+  - request:
+      method: GET
+      target: /echo
+      connection_prefix_base64: "DQoNCgANClFVSVQKIAAAAA=="
+    expect: {response: {status: 429}, upstream: {count: 0}}
+  - request:
+      method: GET
+      target: /ports
+      connection_prefix_base64: "UFJPWFkgVENQNCAyMDMuMC4xMTMuNSAxOTIuMC4yLjIgMzEyMzQgODQ0Mw0K"
+      headers: [[X-Forwarded-Port, "7443"]]
+    expect:
+      response:
+        status: 200
+        json: {client: "203.0.113.5", source_port: 31234, remote_port: "31234", public_port: 7443, original: true}
+      upstream: {count: 0}

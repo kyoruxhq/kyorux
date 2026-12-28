@@ -1,0 +1,19 @@
+_format_version: '3.0'
+services:
+- name: retry
+  retries: 1
+  routes:
+  - destinations:
+    - port: ${STREAM_PORT}
+    name: retry-ingress
+    protocols:
+    - tcp
+  url: tcp://stream-retry
+upstreams:
+- algorithm: least-connections
+  name: stream-retry
+  targets:
+  - target: 127.0.0.1:1
+    weight: 300
+  - target: ${ECHO_HOST}:${STREAM_BACKEND_1_PORT}
+    weight: 100

@@ -1,0 +1,10 @@
+_format_version: '3.0'
+services:
+- name: matched
+  routes:
+  - hosts:
+    - matched.test
+    name: matched
+    protocols:
+    - http
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,16 @@
+id: acme-redis-schema
+description: Require a Redis host when the ACME storage is Redis.
+source:
+  path: spec/03-plugins/29-acme/04-schema_spec.lua
+  scenario: rejects invalid redis config
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: acme
+      config:
+        account_email: example@example.test
+        storage: redis
+        storage_config:
+          redis: {}
+config_error: [redis, host, required field missing]

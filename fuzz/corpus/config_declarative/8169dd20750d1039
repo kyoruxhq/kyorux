@@ -1,0 +1,38 @@
+_format_version: '3.0'
+services:
+- name: service
+  routes:
+  - methods:
+    - GET
+    name: strip-v1
+    path_handling: v1
+    paths:
+    - /rou
+  - methods:
+    - POST
+    name: retain-v1
+    path_handling: v1
+    paths:
+    - /rou
+    strip_path: false
+  - methods:
+    - PUT
+    name: strip-v0
+    path_handling: v0
+    paths:
+    - /rou
+  - name: regex
+    path_handling: v1
+    paths:
+    - ~/users/(?<user>\d+)
+    plugins:
+    - config:
+        add:
+          headers:
+          - X-User:$(uri_captures.user)
+      name: request-transformer
+    regex_priority: 2
+  - name: prefix
+    paths:
+    - /users/123
+  url: http://${ECHO_HOST}:${ECHO_PORT}/srv

@@ -1,0 +1,34 @@
+id: request-size-limiting-content-length
+description: Exact-size requests pass and oversized declared bodies fail before proxying.
+source:
+  path: spec/03-plugins/12-request-size-limiting/01-access_spec.lua
+  scenario: valid sizes, oversized bodies with and without Expect, and missing Content-Length
+requires: [http, router]
+config:
+  _format_version: "3.0"
+  services:
+    - name: echo
+      host: "${ECHO_HOST}"
+      port: "${ECHO_PORT}"
+      routes:
+        - name: size
+          paths: [/size]
+          plugins:
+            - name: request-size-limiting
+              config: { allowed_payload_size: 4, size_unit: bytes }
+        - name: require-size
+          paths: [/require-size]
+          plugins:
+            - name: request-size-limiting
+              config: { allowed_payload_size: 4, size_unit: bytes, require_content_length: true }
+steps:
+  - request: { method: POST, target: /size, body: abcd }
+    expect: { response: { status: 200 }, upstream: { count: 1, body: abcd } }
+  - request: { method: POST, target: /size, body: abcde }
+    expect: { response: { status: 413, json: { message: Request size limit exceeded } }, upstream: { count: 0 } }
+  - request: { method: POST, target: /size, headers: [[Expect, 100-continue]], body: abcde }
+    expect: { response: { status: 417, json: { message: Request size limit exceeded } }, upstream: { count: 0 } }
+  - request: { method: POST, target: /size }
+    expect: { response: { status: 200 }, upstream: { count: 1, body: "" } }
+  - request: { method: POST, target: /require-size }
+    expect: { response: { status: 411, json: { message: A valid Content-Length header is required } }, upstream: { count: 0 } }

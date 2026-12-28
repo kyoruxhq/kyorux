@@ -1,0 +1,28 @@
+id: https-to-plain-http
+description: Return a bad gateway when an HTTPS service points to a plaintext HTTP port.
+source:
+  path: spec/02-integration/05-proxy/18-upstream_tls_spec.lua
+  scenario: upstream TLS failures return a bad gateway
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: plain
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - paths: [/plain]
+    - name: tls
+      url: https://${ECHO_HOST}:${ECHO_PORT}
+      connect_timeout: 2000
+      read_timeout: 2000
+      routes:
+        - paths: [/tls]
+steps:
+  - request: {method: GET, target: /plain}
+    expect:
+      response: {status: 200}
+      upstream: {count: 1}
+  - request: {method: GET, target: /tls}
+    expect:
+      response: {status: 502}
+      upstream: {count: 0}

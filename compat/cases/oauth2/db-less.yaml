@@ -1,0 +1,104 @@
+id: oauth2-db-less
+description: Check OAuth2 endpoint errors and the database write requirement on a DB-less node.
+source:
+  path: spec/03-plugins/25-oauth2/03-access_spec.lua
+  scenario: token endpoint method and client authentication errors
+requires: [http, router]
+kong_conf: |
+  trusted_ips = 0.0.0.0/0, ::/0
+config:
+  _format_version: '3.0'
+  services:
+    - name: echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: oauth
+          paths: [/protected]
+          plugins:
+            - name: oauth2
+              config:
+                provision_key: provision-fixture
+                enable_client_credentials: true
+                accept_http_if_already_terminated: true
+                realm: Fixture
+                auth_header_name: x-oauth
+  consumers:
+    - username: test
+      oauth2_credentials:
+        - name: Test Client
+          client_id: fixture
+          client_secret: fixture-secret
+steps:
+  - request: {method: GET, target: /protected/oauth2/token/}
+    expect:
+      response:
+        status: 405
+        headers:
+          equals:
+            www-authenticate: 'Bearer realm="Fixture", error="invalid_method", error_description="The HTTP method GET is invalid for the token endpoint"'
+        json: {error: invalid_method, error_description: The HTTP method GET is invalid for the token endpoint}
+      upstream: {count: 0}
+  - request: {method: GET, target: /protected/oauth2/authorize}
+    expect:
+      response:
+        status: 405
+        json: {error: invalid_method, error_description: The HTTP method GET is invalid for the authorization endpoint}
+      upstream: {count: 0}
+  - request: {method: GET, target: /protected/resource}
+    expect:
+      response:
+        status: 401
+        headers: {equals: {www-authenticate: 'Bearer realm="Fixture"'}}
+        json: {error: invalid_request, error_description: The access token is missing}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /protected/resource?access_token=ignored
+      headers: [[x-oauth, Token invalid]]
+    expect:
+      response:
+        status: 401
+        headers:
+          equals:
+            www-authenticate: 'Bearer realm="Fixture", error="invalid_token", error_description="The access token is invalid or has expired"'
+        json: {error: invalid_token, error_description: The access token is invalid or has expired}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /protected/oauth2/token?state=fixture
+    expect:
+      response:
+        status: 400
+        headers: {equals: {cache-control: no-store, pragma: no-cache}}
+        json: {error: access_denied, error_description: You must use HTTPS, state: fixture}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /protected/oauth2/token
+      headers: [[X-Forwarded-Proto, 'https, https']]
+    expect:
+      response:
+        status: 400
+        json: {error: access_denied, error_description: Only one X-Forwarded-Proto header allowed}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /protected/oauth2/token
+      headers: [[X-Forwarded-Proto, https], [Content-Type, application/x-www-form-urlencoded], [x-oauth, Basic Zml4dHVyZTp3cm9uZw==]]
+      body: grant_type=client_credentials
+    expect:
+      response:
+        status: 401
+        headers: {equals: {www-authenticate: 'Basic realm="OAuth2.0"'}}
+        json: {error: invalid_client, error_description: Invalid client authentication}
+      upstream: {count: 0}
+  - request:
+      method: POST
+      target: /protected/oauth2/token
+      headers: [[X-Forwarded-Proto, https], [Content-Type, application/x-www-form-urlencoded]]
+      body: grant_type=client_credentials&client_id=fixture&client_secret=fixture-secret
+    expect:
+      response:
+        status: 500
+        json: {message: An unexpected error occurred}
+      upstream: {count: 0}

@@ -1,0 +1,27 @@
+_format_version: '3.0'
+plugins:
+- config:
+    apikey: fixture-key
+    appname: ${ECHO_HOST_APP}
+    clientid: fixture-client
+    functionname: /forward/
+    hostdomain: ${ECHO_HOST_DOMAIN}:${ECHO_PORT}
+    https: false
+    routeprefix: //compat-azure//
+  name: azure-functions
+  route: azure
+- config:
+    appname: ${ECHO_HOST_APP}
+    functionname: /compat-azure/forward/
+    hostdomain: ${ECHO_HOST_DOMAIN}:${ECHO_PORT}
+    https: false
+    routeprefix: ///
+  name: azure-functions
+  route: azure-no-key
+routes:
+- name: azure
+  paths:
+  - /azure
+- name: azure-no-key
+  paths:
+  - /azure-no-key

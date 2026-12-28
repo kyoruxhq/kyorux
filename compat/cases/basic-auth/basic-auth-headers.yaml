@@ -1,0 +1,114 @@
+id: basic-auth-headers
+description: Check Basic parsing, proxy header precedence, credential hiding and consumer identity.
+source:
+  path: spec/03-plugins/10-basic-auth/03-access_spec.lua
+  scenario: Unauthorized, Authorized, Consumer headers, and config.hide_credentials
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+      plugins:
+        - name: basic-auth
+          config: {realm: test-realm}
+  consumers:
+    - username: bob
+      custom_id: bob-external
+      basicauth_credentials:
+        - {username: user321, password: 'password:123', tags: [fixture]}
+  basicauth_credentials:
+    - {consumer: bob, username: james, password: secret}
+steps:
+  - request: {method: GET, target: /request}
+    expect: &unauthorized
+      response:
+        status: 401
+        json: {message: Unauthorized}
+        headers:
+          equals: {www-authenticate: 'Basic realm="test-realm"'}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /request
+      headers: [[Authorization, Bearer opaque]]
+    expect: *unauthorized
+  - request:
+      method: GET
+      target: /request
+      headers: [[Authorization, Basic %invalid]]
+    expect: *unauthorized
+  - request:
+      method: GET
+      target: /request
+      headers: [[Authorization, Basic amFtZXM=]]
+    expect: *unauthorized
+  - request:
+      method: GET
+      target: /request
+      headers: [[Authorization, Basic OnNlY3JldA==]]
+    expect: *unauthorized
+  - request:
+      method: GET
+      target: /request
+      headers: [[Authorization, Basic amFtZXM6]]
+    expect: *unauthorized
+  - request:
+      method: GET
+      target: /request
+      headers: [[Proxy-Authorization, Basic amFtZXM6d3Jvbmc=], [Authorization, Basic amFtZXM6c2VjcmV0]]
+    expect: *unauthorized
+  - request:
+      method: GET
+      target: /request
+      headers: [[Authorization, BASIC amFtZXM6c2VjcmV0]]
+    expect: *unauthorized
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Authorization, Basic dXNlcjMyMTpwYXNzd29yZDoxMjM=]
+        - [x-anonymous-consumer, 'true']
+        - [x-consumer-id, spoofed]
+        - [x-credential-identifier, spoofed]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            x-consumer-id: def4f7d3-9863-5ad2-8fa9-c949bf26f55e
+            x-consumer-username: bob
+            x-consumer-custom-id: bob-external
+            x-credential-identifier: user321
+          absent: [authorization, proxy-authorization, x-anonymous-consumer]
+  - request:
+      method: GET
+      target: /request
+      headers: [[Proxy-Authorization, Basic bm9wZTpiYWQ=], [Authorization, prefix basicamFtZXM6c2VjcmV0]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: bob, x-credential-identifier: james}
+          absent: [authorization, proxy-authorization]
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [Proxy-Authorization, Basic dXNlcjMyMTpwYXNzd29yZDoxMjM=ignored]
+        - [Authorization, Basic amFtZXM6c2VjcmV0]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            x-credential-identifier: user321
+            authorization: Basic amFtZXM6c2VjcmV0
+          absent: [proxy-authorization]

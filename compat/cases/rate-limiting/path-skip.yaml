@@ -1,0 +1,45 @@
+id: rate-limiting-path-skip
+description: Share the canonical path quota and skip distinct paths.
+source:
+  path: spec/03-plugins/23-rate-limiting/08-path_mismatch_spec.lua
+  scenario: Share the canonical path quota and skip distinct paths.
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: orders
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: orders
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: rate-limiting
+          config:
+            policy: local
+            limit_by: path
+            path: /orders
+            path_mismatch: skip
+            day: 1
+step_interval_ms: 100
+steps:
+  - request: {method: GET, target: '/orders/child'}
+    expect:
+      response: {status: 200, headers: {absent: [RateLimit-Limit]}}
+      upstream: {count: 1}
+  - request: {method: GET, target: '/%6Frders%3Bv=1/'}
+    expect:
+      response: {status: 200, headers: {equals: {RateLimit-Limit: '1'}}}
+      upstream: {count: 1}
+  - request: {method: GET, target: '/a/..;param/orders'}
+    expect:
+      response: {status: 429, headers: {equals: {RateLimit-Limit: '1'}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/%2Forders?x=1'}
+    expect:
+      response: {status: 429, headers: {equals: {RateLimit-Limit: '1'}}}
+      upstream: {count: 0}
+  - request: {method: GET, target: '/Orders'}
+    expect:
+      response: {status: 200, headers: {absent: [RateLimit-Limit]}}
+      upstream: {count: 1}

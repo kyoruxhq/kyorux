@@ -1,0 +1,52 @@
+id: wildcard-host-prefix
+description: Match a hostname prefix when the wildcard is rightmost, even with an explicit request port.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: '[wildcard host] / matches rightmost wildcards and matches any port in request'
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: prefix
+      url: http://${ECHO_HOST}:${ECHO_PORT}/matched
+      routes:
+        - name: prefix
+          protocols: [http]
+          hosts: [route.*]
+steps:
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, route.org]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, 'route.org:123']
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /matched
+  - request:
+      method: GET
+      target: /
+      headers:
+        - [Host, sub.route.org]
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

@@ -1,0 +1,47 @@
+id: regex-strip-match
+description: Strip the full regex match with a named capture and keep its unmatched suffix and query.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: stripped paths / strips a [uri regex] with a capture group (named capture and query adaptation)
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: profile
+      url: http://${ECHO_HOST}:${ECHO_PORT}/users
+      routes:
+        - name: profile
+          protocols: [http]
+          paths: ['~/users/(?P<user_id>\d+)/profile']
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /users/1984/profile/email?view=full
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /users/email?view=full
+  - request:
+      method: GET
+      target: /users/1984/profile
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /users
+  - request:
+      method: GET
+      target: /users/no-id/profile
+    expect:
+      response:
+        status: 404
+        json: {message: no Route matched with those values}
+      upstream: {count: 0}

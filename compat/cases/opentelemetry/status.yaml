@@ -1,0 +1,26 @@
+id: opentelemetry-status
+description: Accept the server span status option and preserve the upstream error.
+source:
+  path: spec/03-plugins/37-opentelemetry/07-server-span-status_spec.lua
+  scenario: Accept the server span status option and preserve the upstream error.
+requires: [http, router]
+kong_conf: |
+  tracing_instrumentations = request
+config:
+  _format_version: '3.0'
+  routes:
+    - name: error
+      paths: [/]
+      plugins:
+        - name: opentelemetry
+          config:
+            set_server_span_status_on_5xx: true
+            traces_endpoint: http://127.0.0.1:4318/v1/traces
+            sampling_rate: 1
+        - name: request-termination
+          config: {status_code: 503, message: maintenance}
+steps:
+  - request: {method: GET, target: /error}
+    expect:
+      response: {status: 503, json: {message: maintenance}}
+      upstream: {count: 0}

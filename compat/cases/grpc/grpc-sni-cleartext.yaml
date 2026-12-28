@@ -1,0 +1,26 @@
+id: grpc-sni-cleartext
+description: A mixed grpc and grpcs route also matches cleartext gRPC without SNI.
+source:
+  path: spec/02-integration/05-proxy/19-grpc_proxy_spec.lua
+  scenario: Route cleartext gRPC with an additional SNI condition for TLS.
+requires: [http, router]
+grpc: {downstream: h2c}
+config:
+  _format_version: '3.0'
+  services:
+    - name: rpc
+      url: "grpc://${ECHO_HOST}:${ECHO_PORT}"
+      routes:
+        - name: proxy
+          protocols: [grpc, grpcs]
+          paths: [/compat.Echo]
+          snis: [ignored-for-cleartext.example]
+steps:
+  - request:
+      method: POST
+      target: /compat.Echo/Echo
+      headers: [[Host, rpc.example], [Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response: {status: 200, body_base64: "AAAAAAcKBWhlbGxv", trailers: {equals: {grpc-status: "0"}}}
+      upstream: {count: 1}

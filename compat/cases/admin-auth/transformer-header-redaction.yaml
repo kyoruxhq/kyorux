@@ -1,0 +1,49 @@
+id: transformer-header-redaction
+description: Mask configured request header values for read-only Admin access.
+source:
+  path: spec/02-integration/04-admin_api/30-kyorux_admin_auth_spec.lua
+  scenario: Keep the request-transformer header name visible and mask its value.
+requires: [http, router]
+admin: true
+admin_env:
+  KONG_KYORUX_ADMIN_AUTH: 'on'
+  KONG_KYORUX_ADMIN_EXPOSURE: error
+  KONG_KYORUX_ADMIN_AUTH_TOKENS: viewer:ro:3c5ccbfb28e0ca88d3fda43e60d2c9bba06719f75f968930a9bf9a609f33f269,editor:rw:0e99feecd717126bbd2e29ad04b39a61cd876e659dada0e5ef929021131700e9
+  KONG_KYORUX_ADMIN_AUDIT_LOG: 'off'
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: request-transformer
+      config:
+        add:
+          headers: ['X-Example:demo-value']
+        rename:
+          headers: ['X-Old:X-New']
+steps:
+  - request:
+      method: GET
+      target: /plugins
+      headers: [[Kong-Admin-Token, viewer-test]]
+    expect:
+      response:
+        status: 200
+        json:
+          data:
+            - name: request-transformer
+              config:
+                add: {headers: ['X-Example:<redacted>']}
+                rename: {headers: ['X-Old:X-New']}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /plugins
+      headers: [[Kong-Admin-Token, editor-test]]
+    expect:
+      response:
+        status: 200
+        json:
+          data:
+            - name: request-transformer
+              config:
+                add: {headers: ['X-Example:demo-value']}
+      upstream: {count: 0}

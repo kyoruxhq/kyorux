@@ -1,0 +1,37 @@
+_format_version: '3.0'
+consumers:
+- oauth2_credentials:
+  - client_id: fixture
+    client_secret: fixture-secret
+    id: 00000000-0000-4000-8000-000000000052
+    name: Static Client
+    oauth2_authorization_codes:
+    - authenticated_userid: fixture-user
+      code: fixture-code
+      service: 00000000-0000-4000-8000-000000000051
+    oauth2_tokens:
+    - access_token: fixture-access
+      authenticated_userid: fixture-user
+      expires_in: 0
+      refresh_token: fixture-refresh
+      service: 00000000-0000-4000-8000-000000000051
+    - access_token: expired-access
+      created_at: 1700000000
+      expires_in: 1
+      service: 00000000-0000-4000-8000-000000000051
+    redirect_uris:
+    - https://example.test/finish
+  username: test
+services:
+- id: 00000000-0000-4000-8000-000000000051
+  name: echo
+  routes:
+  - paths:
+    - /protected
+    plugins:
+    - config:
+        accept_http_if_already_terminated: true
+        enable_authorization_code: true
+        provision_key: provision-fixture
+      name: oauth2
+  url: http://${ECHO_HOST}:${ECHO_PORT}

@@ -1,0 +1,77 @@
+id: grpc-upstream-failures
+description: gRPC read timeout, refused connection and balancer retry
+source:
+  path: spec/02-integration/05-proxy/19-grpc_proxy_spec.lua
+  scenario: Retry a failed target and preserve gRPC error metadata
+requires: [http, router]
+grpc: {downstream: h2c}
+config:
+  _format_version: "3.0"
+  upstreams:
+    - name: retry.test
+      host_header: backend.test
+      targets:
+        - target: "127.0.0.1:1"
+        - target: "${ECHO_HOST}:${ECHO_PORT}"
+  services:
+    - name: slow
+      url: "grpc://${ECHO_HOST}:${ECHO_PORT}"
+      read_timeout: 100
+      retries: 0
+      routes:
+        - name: slow
+          hosts: [slow.test]
+          protocols: [grpc]
+    - name: dead
+      url: "grpc://127.0.0.1:1"
+      retries: 0
+      routes:
+        - name: dead
+          hosts: [dead.test]
+          protocols: [grpc]
+    - name: retry
+      url: "grpc://retry.test"
+      retries: 1
+      routes:
+        - name: retry
+          hosts: [retry-route.test]
+          protocols: [grpc]
+steps:
+  - request:
+      method: POST
+      target: /compat.Echo/Slow
+      headers: [[Host, slow.test], [Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 504
+        headers:
+          equals: {grpc-status: "4", grpc-message: "The upstream server is timing out"}
+        body: ""
+      upstream: {count: 1}
+  - request:
+      method: POST
+      target: /compat.Echo/Echo
+      headers: [[Host, dead.test], [Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 502
+        headers:
+          equals: {grpc-status: "13", grpc-message: "An invalid response was received from the upstream server"}
+        body: ""
+      upstream: {count: 0}
+  - &retry
+    request:
+      method: POST
+      target: /compat.Echo/Echo
+      headers: [[Host, retry-route.test], [Content-Type, application/grpc], [TE, trailers]]
+      body_base64: "AAAAAAcKBWhlbGxv"
+    expect:
+      response:
+        status: 200
+        headers: {equals: {x-grpc-authority-host: backend.test}}
+        body_base64: "AAAAAAcKBWhlbGxv"
+        trailers: {equals: {grpc-status: "0"}}
+      upstream: {count: 1}
+  - *retry

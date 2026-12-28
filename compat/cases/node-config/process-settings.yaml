@@ -1,0 +1,52 @@
+id: process-settings
+description: Apply Kong node settings before routing and constructing upstream headers.
+source:
+  path: spec/02-integration/05-proxy/03-upstream_headers_spec.lua
+  scenario: File settings and environment overrides at process startup
+requires: [http, router]
+kong_conf: |
+  database = postgres # The runner overrides this to off.
+  trusted_ips = 0.0.0.0/0, ::/0
+  real_ip_header = X-Forwarded-For
+  real_ip_recursive = on
+  headers_upstream = off
+  plugins = bundled
+config:
+  _format_version: '3.0'
+  services:
+    - name: node-config-echo
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: node-config
+          paths: [/node-config]
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /node-config/echo
+      headers:
+        - [X-Forwarded-For, '198.51.100.10, 192.0.2.10']
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        method: GET
+        target: /echo
+        headers:
+          equals:
+            X-Real-IP: '198.51.100.10'
+          absent: [X-Kong-Request-Id]
+  - request:
+      method: GET
+      target: /node-config/echo
+      headers:
+        - [X-Kong-Request-Id, client-id]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        method: GET
+        target: /echo
+        headers:
+          equals:
+            X-Kong-Request-Id: client-id

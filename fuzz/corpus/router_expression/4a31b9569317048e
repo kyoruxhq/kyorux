@@ -1,0 +1,1 @@
+http.path == "/foo/bar" && http.queries.a == "1"

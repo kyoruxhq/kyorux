@@ -1,0 +1,23 @@
+_format_version: '3.0'
+consumers:
+- id: 11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+  keyauth_credentials:
+  - key: first-fixture
+  username: first
+- id: 22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+  keyauth_credentials:
+  - key: second-fixture
+  username: second
+services:
+- name: echo
+  routes:
+  - id: 11111111-2222-4333-8444-555555555555
+    name: cache
+    paths:
+    - /
+    plugins:
+    - name: key-auth
+    - config:
+        strategy: memory
+      name: proxy-cache
+  url: http://${ECHO_HOST}:${ECHO_PORT}

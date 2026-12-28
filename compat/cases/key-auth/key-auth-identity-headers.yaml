@@ -1,0 +1,48 @@
+id: key-auth-identity-headers
+description: Forward the consumer custom ID and the credential UUID as distinct identity headers.
+source:
+  path: spec/03-plugins/09-key-auth/02-access_spec.lua
+  scenario: Consumer headers / sends Consumer headers to upstream (explicit IDs and custom ID)
+requires: [http, router, key-auth]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: auth
+          protocols: [http]
+          paths: [/]
+          strip_path: false
+      plugins:
+        - name: key-auth
+          config:
+            hide_credentials: true
+  consumers:
+    - username: bob
+      id: 11111111-1111-4111-8111-111111111111
+      keyauth_credentials:
+        - key: kong
+          id: 22222222-2222-4222-8222-222222222222
+      custom_id: external-bob
+steps:
+  - request:
+      method: GET
+      target: /request
+      headers:
+        - [apikey, kong]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /request
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-username: bob
+            x-credential-identifier: 22222222-2222-4222-8222-222222222222
+            x-consumer-custom-id: external-bob
+          absent: [x-anonymous-consumer, apikey]

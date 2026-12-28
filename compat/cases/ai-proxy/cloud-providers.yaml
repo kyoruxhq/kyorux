@@ -1,0 +1,84 @@
+id: ai-proxy-cloud-providers
+description: Translate Bedrock chat and route native Gemini chat with provider authentication.
+source:
+  path: spec/03-plugins/38-ai-proxy/12-native_unit_spec.lua
+  scenario: Native Gemini and Bedrock model configuration and chat payloads
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: routed
+      url: http://${ECHO_HOST}:${ECHO_PORT}/unused
+      routes:
+        - {name: bedrock, paths: [/bedrock]}
+        - {name: gemini, paths: [/gemini]}
+  plugins:
+    - name: ai-proxy
+      route: bedrock
+      config:
+        route_type: llm/v1/chat
+        auth:
+          aws_access_key_id: AKIAEXAMPLEFIXTURE
+          aws_secret_access_key: secret-for-local-mock
+        model:
+          provider: bedrock
+          name: anthropic.claude-3-haiku-20240307-v1:0
+          options:
+            bedrock: {aws_region: us-east-1}
+            max_tokens: 32
+            upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/bedrock
+    - name: ai-proxy
+      route: gemini
+      config:
+        llm_format: gemini
+        route_type: llm/v1/chat
+        auth:
+          param_name: key
+          param_value: example
+          param_location: query
+        model:
+          provider: gemini
+          name: gemini-pro
+          options:
+            max_tokens: 64
+            upstream_url: http://${ECHO_HOST}:${ECHO_PORT}/compat-ai/gemini
+steps:
+  - request:
+      method: POST
+      target: /bedrock
+      headers: [[Content-Type, application/json]]
+      body: '{"messages":[{"role":"system","content":"Be brief"},{"role":"user","content":"Hello"}]}'
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {x-kong-llm-model: 'bedrock/anthropic.claude-3-haiku-20240307-v1:0'}
+        json:
+          object: chat.completion
+          choices: [{finish_reason: stop, message: {role: assistant}}]
+          usage: {prompt_tokens: 19, completion_tokens: 119, total_tokens: 138}
+      upstream:
+        count: 1
+        target: /compat-ai/bedrock
+        headers:
+          present: [authorization, x-amz-date]
+        json:
+          messages: [{role: user, content: [{text: Hello}]}]
+          system: [{text: Be brief}]
+          inferenceConfig: {maxTokens: 32}
+  - request:
+      method: POST
+      target: /gemini/models/gemini-pro:generateContent?key=client
+      headers: [[Content-Type, application/json]]
+      body: '{"contents":[{"role":"user","parts":[{"text":"Hello"}]}],"generationConfig":{"maxOutputTokens":16}}'
+    expect:
+      response:
+        status: 200
+        headers:
+          equals: {x-kong-llm-model: gemini/gemini-pro}
+        json:
+          candidates: [{content: {role: model}}]
+      upstream:
+        count: 1
+        target: /compat-ai/gemini?key=example
+        body: '{"contents":[{"role":"user","parts":[{"text":"Hello"}]}],"generationConfig":{"maxOutputTokens":16}}'

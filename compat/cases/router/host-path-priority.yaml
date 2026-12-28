@@ -1,0 +1,51 @@
+id: host-path-priority
+description: Prefer host plus path over a longer path-only match, with a path-only fallback.
+source:
+  path: spec/01-unit/08-router_spec.lua
+  scenario: '[host + uri] and multiple routes of same category with conflicting values (overlapping selectors)'
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: path-only
+      url: http://${ECHO_HOST}:${ECHO_PORT}/fallback
+      routes:
+        - name: path-only
+          protocols: [http]
+          paths: [/route/detail]
+          strip_path: true
+    - name: host-path
+      url: http://${ECHO_HOST}:${ECHO_PORT}/specific
+      routes:
+        - name: host-path
+          protocols: [http]
+          paths: [/route]
+          hosts: [domain.org]
+          strip_path: true
+steps:
+  - request:
+      method: GET
+      target: /route/detail
+      headers:
+        - [Host, domain.org]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /specific/detail
+  - request:
+      method: GET
+      target: /route/detail
+      headers:
+        - [Host, other.org]
+    expect:
+      response:
+        status: 200
+        json: {ok: true}
+      upstream:
+        count: 1
+        method: GET
+        target: /fallback

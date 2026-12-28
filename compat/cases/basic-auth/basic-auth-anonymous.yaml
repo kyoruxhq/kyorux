@@ -1,0 +1,126 @@
+id: basic-auth-anonymous
+description: Exercise anonymous lookup, logical OR and AND with key-auth, and header handling on fallback.
+source:
+  path: spec/03-plugins/10-basic-auth/03-access_spec.lua
+  scenario: config.anonymous and multiple auth with and without anonymous
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  services:
+    - name: auth
+      url: http://${ECHO_HOST}:${ECHO_PORT}
+      routes:
+        - name: by-username
+          protocols: [http]
+          paths: [/username]
+          plugins:
+            - name: key-auth
+              config: {anonymous: nobody}
+            - name: basic-auth
+              config: {anonymous: nobody}
+        - name: by-id
+          protocols: [http]
+          paths: [/id]
+          plugins:
+            - name: basic-auth
+              config: {anonymous: 11111111-1111-4111-8111-111111111111}
+        - name: unknown-anonymous
+          protocols: [http]
+          paths: [/missing]
+          plugins:
+            - name: basic-auth
+              config: {anonymous: missing}
+        - name: both-required
+          protocols: [http]
+          paths: [/both]
+          plugins: [{name: key-auth}, {name: basic-auth}]
+  consumers:
+    - username: nobody
+      id: 11111111-1111-4111-8111-111111111111
+    - username: bob
+      basicauth_credentials: [{username: james, password: secret}]
+    - username: key-user
+      keyauth_credentials: [{key: fixture-key, id: 22222222-2222-4222-8222-222222222222}]
+steps:
+  - request: {method: GET, target: /username/request}
+    expect: &anonymous
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            x-consumer-id: 11111111-1111-4111-8111-111111111111
+            x-consumer-username: nobody
+            x-anonymous-consumer: 'true'
+          absent: [authorization, x-credential-identifier, x-consumer-custom-id]
+  - request:
+      method: GET
+      target: /id/request
+      headers: [[Authorization, Basic amFtZXM6d3Jvbmc=], [x-credential-identifier, spoofed], [x-consumer-custom-id, spoofed]]
+    expect: *anonymous
+  - request:
+      method: GET
+      target: /id/request
+      headers: [[Authorization, Basic amFtZXM=]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            authorization: Basic amFtZXM=
+            x-anonymous-consumer: 'true'
+  - request: {method: GET, target: /missing/request}
+    expect:
+      response:
+        status: 500
+        json: {message: "anonymous consumer missing is configured but doesn't exist"}
+        headers: {absent: [www-authenticate]}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /username/request
+      headers: [[Authorization, Basic amFtZXM6c2VjcmV0]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: bob, x-credential-identifier: james}
+          absent: [authorization, x-anonymous-consumer]
+  - request:
+      method: GET
+      target: /username/request
+      headers: [[apikey, fixture-key], [Authorization, Basic amFtZXM6c2VjcmV0]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals:
+            authorization: Basic amFtZXM6c2VjcmV0
+            x-consumer-username: key-user
+            x-credential-identifier: 22222222-2222-4222-8222-222222222222
+          absent: [apikey, x-anonymous-consumer]
+  - request:
+      method: GET
+      target: /both/request
+      headers: [[apikey, fixture-key]]
+    expect:
+      response:
+        status: 401
+        json: {message: Unauthorized}
+        headers:
+          equals: {www-authenticate: 'Basic realm="service"'}
+      upstream: {count: 0}
+  - request:
+      method: GET
+      target: /both/request
+      headers: [[apikey, fixture-key], [Authorization, Basic amFtZXM6c2VjcmV0]]
+    expect:
+      response: {status: 200, json: {ok: true}}
+      upstream:
+        count: 1
+        headers:
+          equals: {x-consumer-username: bob, x-credential-identifier: james}
+          absent: [apikey, authorization, x-anonymous-consumer]

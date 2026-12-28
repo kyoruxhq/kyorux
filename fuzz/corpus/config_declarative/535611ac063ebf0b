@@ -1,0 +1,12 @@
+_format_version: '3.0'
+services:
+- name: logged
+  routes:
+  - paths:
+    - /file
+    plugins:
+    - config:
+        path: /dev/null
+        reopen: true
+      name: file-log
+  url: http://${ECHO_HOST}:${ECHO_PORT}

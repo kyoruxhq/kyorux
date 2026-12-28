@@ -1,0 +1,12 @@
+id: rate-limiting-cluster-without-database
+description: Reject the cluster policy on a DB-less node.
+source:
+  path: spec/03-plugins/23-rate-limiting/03-api_spec.lua
+  scenario: does not allow setting policy to cluster on dbless
+requires: [http, router]
+config:
+  _format_version: '3.0'
+  plugins:
+    - name: rate-limiting
+      config: {minute: 10, policy: cluster}
+config_error: [policy, "expected one of: local, redis"]

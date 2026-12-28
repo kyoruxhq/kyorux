@@ -1,0 +1,30 @@
+_format_version: '3.0'
+services:
+- host: live.pool.test
+  name: live
+  retries: 0
+  routes:
+  - paths:
+    - /live
+  - paths:
+    - /preserve
+    preserve_host: true
+- host: disabled.pool.test
+  name: disabled
+  retries: 0
+  routes:
+  - paths:
+    - /disabled
+targets:
+- target: ${ECHO_HOST}:${ECHO_PORT}
+  upstream: live.pool.test
+upstreams:
+- host_header: backend.pool.test
+  name: live.pool.test
+  targets:
+  - target: 127.0.0.1:1
+    weight: 0
+- name: disabled.pool.test
+  targets:
+  - target: ${ECHO_HOST}:${ECHO_PORT}
+    weight: 0

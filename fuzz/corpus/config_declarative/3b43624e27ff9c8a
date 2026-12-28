@@ -1,0 +1,12 @@
+_format_version: '3.0'
+services:
+- name: rpc
+  routes:
+  - name: rest
+    paths:
+    - /v1
+    plugins:
+    - config:
+        proto: ${PROTO_DIR}/echo.proto
+      name: grpc-gateway
+  url: grpc://${ECHO_HOST}:${ECHO_PORT}

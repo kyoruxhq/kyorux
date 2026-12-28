@@ -1,0 +1,10 @@
+_format_version: '3.0'
+services:
+- name: echo
+  routes:
+  - destinations:
+    - port: ${STREAM_PORT}
+    name: logged
+    protocols:
+    - tcp
+  url: tcp://${ECHO_HOST}:${STREAM_BACKEND_1_PORT}
