@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <a href="https://kyorux.com/docs/kong-gateway-oss-alternative/#the-same-configuration-on-kong-and-kyorux">
-    <img src="https://kyorux.com/media/kyorux-vs-kong.gif" width="800"
-      alt="The same kong.yml on Kong OSS 3.9.5 and Kyorux: an API key in the URL gets 200 on Kong and 401 on Kyorux, a key in a header gets 200 on both, and only Kyorux keeps the key out of the backend request.">
+  <a href="https://kyorux.com/articles/kong-gateway-oss-vs-kyorux-rust-benchmark/">
+    <img src="https://kyorux.com/media/kyorux-rust-vs-kong.gif" width="800"
+      alt="Kong OSS 3.9.5 and Kyorux 2.0 beta 5 run the same kong.yml on one CPU each. At 10,000 requests per second, Kong uses 96% CPU and 205 MiB, and Kyorux 38% and 47 MiB. At full speed, Kong serves 11,644 requests per second and Kyorux 36,178.">
   </a>
   <br>
-  <sub>Kyorux running an existing Kong configuration with the Lua engine.</sub>
+  <sub>One short run with an API key and a rate limit on every request. The <a href="https://kyorux.com/articles/kong-gateway-oss-vs-kyorux-rust-benchmark/">full benchmark</a> has the method, the other routes and the limits.</sub>
 </p>
 
 <p align="center">
