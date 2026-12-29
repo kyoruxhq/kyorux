@@ -229,7 +229,7 @@ request header lookups, raw bodies, JSON and multipart parsing use their
 own rules. Header maps group repeated names, so their order can differ
 from nginx's wire order.
 
-The limits apply to Lua functions, key-auth, JWT, standard-webhooks,
+The limits apply to Lua functions, key-auth, standard-webhooks,
 OAuth2 parameter reads, request-termination echo, AWS Lambda and Azure
 Functions payloads, request-transformer templates, response-transformer
 header snapshots and query-based balancer affinity. The proxy still uses
@@ -1196,9 +1196,14 @@ the `exp` check. An authenticated consumer receives the issuer key in
 reference. Nested consumer declarations load and remain inactive.
 
 Malformed token shapes and incorrect ECDSA or PSS signature lengths are
-rejected with 401, including inputs that can raise a Lua error. The native
-HTTP header lookup does not apply OpenResty's header table cap. JWT
+rejected with 401, including inputs that can raise a Lua error. JWT
 credentials appear in PostgreSQL revisions and the Admin API.
+
+The plugin checks all configured cookies, headers and query parameters,
+even beyond `lua_max_req_headers` and `lua_max_uri_args`. Kong 3.9.4 checks
+only the first matching cookie or header. Different tokens now trigger
+401 `Multiple tokens provided`. If a header carries a bearer token, all
+repeats of that header must be identical. Empty cookie values are ignored.
 
 ## OAuth2
 

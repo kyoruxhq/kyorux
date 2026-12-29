@@ -19,11 +19,18 @@ mkdir -p target/cargo-home
 build() {
     docker run --rm --user "$(id -u):$(id -g)" --sysctl net.ipv6.conf.all.disable_ipv6=0 \
         -v "$root:$root" -w "$root" -e HOME=/tmp -e CARGO_HOME="$root/target/cargo-home" \
-        -e CARGO_TARGET_DIR="$root/target" "$builder" "$@"
+        -e CARGO_TARGET_DIR="$root/target" -e OPENSSL_DIR "$builder" "$@"
 }
+OPENSSL_DIR=$(build ci/build-openssl.sh)
+export OPENSSL_DIR
 context=$(mktemp -d "$root/target/image-XXXXXX")
 cp LICENSE NOTICE crates/kyorux-session/LICENSE.lua-resty-session "$context/"
 build cargo about generate --locked --fail docker/licenses.hbs > "$context/THIRD-PARTY-LICENSES.txt"
+{
+    version_key=${OPENSSL_DIR##*/}
+    printf '\nOpenSSL %s (with upstream patches)\n' "${version_key%%-*}"
+    cat "$OPENSSL_DIR/LICENSE.txt"
+} >> "$context/THIRD-PARTY-LICENSES.txt"
 # The crates that bundle C libraries carry only their own licence file.
 for library in 'luajit-src-*/luajit2/COPYRIGHT' 'libmimalloc-sys-*/c_src/mimalloc/*/LICENSE' 'pcre2-sys-*/upstream/include/pcre2.h'; do
     files=$(compgen -G "$root/target/cargo-home/registry/src/*/$library")

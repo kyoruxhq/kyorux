@@ -204,11 +204,7 @@ impl Jwt {
         if !self.uri_param_names.is_empty()
             && let Some(query) = &request.raw_query
         {
-            for pair in query
-                .split('&')
-                .filter(|pair| !pair.is_empty())
-                .take(ctx.limits.query)
-            {
+            for pair in query.split('&').filter(|pair| !pair.is_empty()) {
                 let Some((key, value)) = form_urlencoded::parse(pair.as_bytes()).next() else {
                     continue;
                 };
@@ -222,33 +218,29 @@ impl Jwt {
             }
         }
         for name in &self.cookie_names {
-            if let Some(value) = request
-                .headers
-                .get_all(header::COOKIE)
-                .iter()
-                .find_map(|value| cookie(value.as_bytes(), name.as_bytes()))
-                && !value.is_empty()
-            {
-                tokens.insert(Some(Cow::Borrowed(value)));
+            for header in request.headers.get_all(header::COOKIE) {
+                tokens.extend(
+                    cookies(header.as_bytes(), name.as_bytes())
+                        .filter(|value| !value.is_empty())
+                        .map(|value| Some(Cow::Borrowed(value))),
+                );
             }
         }
-        let visible = ctx.request_headers();
         for name in &self.header_names {
-            if !visible.contains_key(name)
-                && !(name.contains('_') && visible.contains_key(name.replace('_', "-")))
-            {
+            let alias = name.contains('_').then(|| name.replace('_', "-"));
+            let mut values = std::iter::once(name)
+                .chain(&alias)
+                .flat_map(|name| request.headers.get_all(name))
+                .map(HeaderValue::as_bytes);
+            let Some(first) = values.next() else {
                 continue;
+            };
+            let token = BEARER.captures(first).and_then(|found| found.get(1));
+            // An upstream may use a different occurrence, even with another scheme.
+            if values.any(|value| value != first && (token.is_some() || BEARER.is_match(value))) {
+                return Err(Failure::message("Multiple tokens provided"));
             }
-            let value = request.headers.get(name).or_else(|| {
-                if name.contains('_') {
-                    request.headers.get(name.replace('_', "-"))
-                } else {
-                    None
-                }
-            });
-            if let Some(value) = value
-                && let Some(token) = BEARER.captures(value.as_bytes()).and_then(|m| m.get(1))
-            {
+            if let Some(token) = token {
                 tokens.insert(Some(Cow::Borrowed(token.as_bytes())));
             }
         }
@@ -322,23 +314,20 @@ impl Jwt {
     }
 }
 
-// nginx's cookie variable uses the first match, ASCII case-insensitive, and
-// keeps the value's trailing spaces and any quotes.
-fn cookie<'a>(header: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
+// Names match as in nginx's cookie variable, ASCII case-insensitive. Values keep
+// their trailing spaces and any quotes.
+fn cookies<'a>(header: &'a [u8], name: &[u8]) -> impl Iterator<Item = &'a [u8]> {
     fn skip_spaces(bytes: &[u8]) -> &[u8] {
         &bytes[bytes.iter().take_while(|&&byte| byte == b' ').count()..]
     }
 
-    for (index, pair) in header.split(|&byte| byte == b';').enumerate() {
-        let pair = if index == 0 { pair } else { skip_spaces(pair) };
-        if let Some((prefix, remaining)) = pair.split_at_checked(name.len())
-            && prefix.eq_ignore_ascii_case(name)
-            && let Some(value) = skip_spaces(remaining).strip_prefix(b"=")
-        {
-            return Some(skip_spaces(value));
+    header.split(|&byte| byte == b';').filter_map(move |pair| {
+        let (prefix, remaining) = skip_spaces(pair).split_at_checked(name.len())?;
+        if !prefix.eq_ignore_ascii_case(name) {
+            return None;
         }
-    }
-    None
+        skip_spaces(remaining).strip_prefix(b"=").map(skip_spaces)
+    })
 }
 
 #[async_trait]

@@ -15,5 +15,6 @@ accepted = [
 ]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 ignore-dev-dependencies = true
-# openssl-src and luajit-src are build dependencies whose C code is linked in.
+# Keep build dependencies for luajit-src. Pingora also pulls in the openssl-src
+# helper crate, but ci/build-image.sh adds the linked OpenSSL licence separately.
 private = { ignore = true }

@@ -52,7 +52,7 @@ Both read your Kong Gateway OSS 3.x configuration and share one image name.
 | --- | --- | --- |
 | Use it for | **Production** | Staging and tests |
 | Engine | Lua on nginx, like Kong OSS | Rust on Pingora |
-| Image | `ghcr.io/kyoruxhq/kyorux-gateway:1.0.3` | `ghcr.io/kyoruxhq/kyorux-gateway:2.0.0-beta.5` |
+| Image | `ghcr.io/kyoruxhq/kyorux-gateway:1.0.4` | `ghcr.io/kyoruxhq/kyorux-gateway:2.0.0-beta.6` |
 | Source | [kyorux-gateway](https://github.com/kyoruxhq/kyorux-gateway) | This repository |
 | Your Lua plugins | Yes | Through a [Lua sidecar](#lua-sidecar), or [ported](docs/plugins.md) |
 | Custom nginx template | Yes | No |
@@ -118,7 +118,7 @@ docker run --rm -p 8000:8000 -p 8100:8100 \
   -e KONG_DECLARATIVE_CONFIG=/kong.yml \
   -e KONG_STATUS_LISTEN=0.0.0.0:8100 \
   -v "$PWD/kong.yml:/kong.yml:ro" \
-  ghcr.io/kyoruxhq/kyorux-gateway:2.0.0-beta.5
+  ghcr.io/kyoruxhq/kyorux-gateway:2.0.0-beta.6
 ```
 
 In Compose or Helm, change the gateway image reference and keep your commands,
@@ -247,7 +247,7 @@ engine. Earlier `X-Forwarded-For` entries can come from the client. See the
   build acceptance. See the [coverage report](docs/compatibility-coverage.md).
 - **288 shared compatibility cases** in [compat/cases](compat/cases), covering
   configuration, routing, plugins, protocols and the Admin API. The
-  2.0.0-beta.5 image passes all of them on amd64 and arm64.
+  2.0.0-beta.6 image passes all of them on amd64 and arm64.
 - [Compatibility notes](docs/compatibility.md) describe supported settings,
   omissions and differences from the Lua engine. Plugin availability is
   broader than full option-by-option parity.
@@ -275,9 +275,18 @@ cargo run --locked -p kyorux-compat -- run --engines kyorux,rust --rust-bin targ
 ## Development
 
 Use the Rust 1.100.1 toolchain pinned in `rust-toolchain.toml` and Pingora 0.9.1
-as pinned in `Cargo.toml`. Pingora needs CMake for zlib-ng and a C toolchain,
-Make and Perl for vendored OpenSSL. To link system OpenSSL with
-`OPENSSL_NO_VENDOR=1`, install `libssl-dev` and `pkg-config` on Debian or Ubuntu.
+as pinned in `Cargo.toml`. Linux builds need CMake for zlib-ng and a C toolchain,
+Make, Perl, curl, tar and patch for OpenSSL 3.5.10 LTS.
+
+From the repository root, run this once per shell and again after changing the
+OpenSSL script or patches. The script verifies the official tarball, applies
+`ci/openssl/*.patch` in order and caches native static libraries in
+`target/openssl`. The two flags select those libraries even though Pingora
+enables Cargo's vendored feature.
+
+```sh
+OPENSSL_DIR=$(ci/build-openssl.sh) && export OPENSSL_DIR OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1
+```
 
 Install the guest target once with `rustup target add wasm32-unknown-unknown`.
 The workspace test command builds the SDK test guests from source and finds

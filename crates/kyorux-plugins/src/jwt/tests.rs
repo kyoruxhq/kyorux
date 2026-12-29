@@ -177,7 +177,7 @@ async fn successful_authentication_sets_identity_and_trusted_context() {
         Some(&query),
         &[
             ("authorization", &bearer),
-            ("authorization", "Bearer invalid"),
+            ("authorization", &bearer),
             ("x-anonymous-consumer", "true"),
             ("x-consumer-custom-id", "fake"),
         ],
@@ -262,4 +262,58 @@ async fn missing_anonymous_consumer_has_kongs_error() {
         serde_json::from_slice::<Value>(&body).unwrap()["message"],
         "anonymous consumer missing is configured but doesn't exist"
     );
+}
+
+#[tokio::test]
+async fn repeated_sources_with_another_token_are_rejected() {
+    let token = stock_token();
+    let bearer = format!("Bearer {token}");
+    let jwt = plugin(
+        json!({"cookie_names": ["session"], "uri_param_names": ["jwt"]}),
+        DefaultsProfile::Kong,
+    );
+    let valid = format!("session={token}");
+    let same_header = format!("{valid}; Session=forged");
+    let far_query = format!("jwt={token}{}&jwt=forged", "&a=1".repeat(150));
+    let mut headers = vec![("x-fill", "v"); 100];
+    headers.push(("authorization", "Bearer forged"));
+    let auth = |a: &str, b: &str| ctx(None, &[("authorization", a), ("authorization", b)]);
+
+    for mut request in [
+        ctx(None, &[("cookie", &valid), ("cookie", "session=forged")]),
+        ctx(None, &[("cookie", &same_header)]),
+        auth(&bearer, "Bearer forged"),
+        auth("Basic other", &bearer),
+        auth(&bearer, "BEARER forged"),
+        auth(&bearer, &token),
+        ctx(Some(&far_query), &[]),
+        ctx(Some(&format!("jwt={token}")), &headers),
+    ] {
+        let Flow::Exit(response) = jwt.access(&mut request).await.unwrap() else {
+            panic!("expected conflicting tokens to be rejected");
+        };
+        let (status, _, body) = response.render([], "rid");
+        assert_eq!(status, 401);
+        assert_eq!(body, r#"{"message":"Multiple tokens provided"}"#);
+        assert!(request.client.credential().is_none());
+    }
+}
+
+#[tokio::test]
+async fn identical_and_empty_cookies_do_not_conflict() {
+    let jwt = plugin(json!({"cookie_names": ["session"]}), DefaultsProfile::Kong);
+    let valid = format!("session={}", stock_token());
+    let mut request = ctx(
+        None,
+        &[
+            ("cookie", "session="),
+            ("cookie", &valid),
+            ("cookie", &valid),
+        ],
+    );
+    assert!(matches!(
+        jwt.access(&mut request).await.unwrap(),
+        Flow::Continue
+    ));
+    assert!(request.client.credential().is_some());
 }

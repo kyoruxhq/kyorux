@@ -8,6 +8,7 @@ The nightly toolchain is pinned in `rust-toolchain.toml`.
 
 ```sh
 cargo install cargo-fuzz --locked
+OPENSSL_DIR=$(ci/build-openssl.sh) && export OPENSSL_DIR OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1
 cd fuzz
 cargo fuzz run <target> corpus/<target> -- -max_total_time=300 -rss_limit_mb=2048 -timeout=5 -report_slow_units=1
 ```
