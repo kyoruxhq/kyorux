@@ -792,7 +792,7 @@ claim and error semantics in `kong/plugins/jwt/jwt_parser.lua` at
 proxy. It covers ES512, Ed25519, and Ed448 in addition to the HMAC,
 RSA, and PSS variants. OpenSSL also converts the two fixed-width ECDSA
 components to DER. The reference tree delegates this conversion to
-`lua-resty-openssl`. Builds use system OpenSSL headers and `libcrypto`.
+`lua-resty-openssl`. Builds use the [pinned OpenSSL](README.md#development).
 The existing `base64` dependency provides the URL-safe alphabet and
 OpenResty's permissive trailing-bit handling.
 

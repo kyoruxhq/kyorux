@@ -7,7 +7,8 @@ local glibc runtime image with Bash and curl and the local
 `nginx:1.27-alpine` image. Docker needs cgroup v2 for the gateway CPU
 measurement.
 
-Build and run from the worktree root.
+Follow the [OpenSSL setup](../README.md#development), then build and run
+from the worktree root.
 
 ```bash
 cargo build --release --locked -p kyorux -p kyorux-bench

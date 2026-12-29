@@ -1,7 +1,7 @@
 # Gateway compatibility corpus
 
-From the repository root, run the corpus against the Kyorux oracle and the
-Rust engine.
+Follow the [OpenSSL setup](../README.md#development), then run the corpus
+against the Kyorux oracle and the Rust engine from the repository root.
 
 ```sh
 cargo build --locked -p kyorux
@@ -202,8 +202,7 @@ fixture substitution.
 
 The runner uses workspace OpenSSL and tokio-openssl for TLS and signing,
 base64 for JWK and JWS encoding, and form_urlencoded for introspection.
-Build it with the OpenSSL development headers installed or run the
-container-built binary on the host. YAML continues to use serde_norway.
+YAML continues to use serde_norway.
 
 ### Browser flow steps
 

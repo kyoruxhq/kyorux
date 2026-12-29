@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The build context holds kyorux-amd64 and/or kyorux-arm64, or a single kyorux
-# built for the target platform, plus the licence files. OpenSSL is vendored
-# and static. ci/build-image.sh prepares it.
+# built for the target platform, plus the licence files. OpenSSL is linked
+# statically. ci/build-image.sh prepares it.
 FROM debian:trixie-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
@@ -66,7 +66,7 @@ export KONG_NGINX_DAEMON="${KONG_NGINX_DAEMON:-off}"
 exec "$@"
 ENTRYPOINT
 
-# Vendored OpenSSL looks for the system trust store under /usr/local/ssl.
+# OpenSSL looks for the system trust store under /usr/local/ssl.
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     SSL_CERT_DIR=/etc/ssl/certs \
     KONG_PREFIX=/usr/local/kong \
