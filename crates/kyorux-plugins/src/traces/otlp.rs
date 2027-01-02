@@ -311,6 +311,7 @@ pub(super) fn attributes(map: &Map<String, Value>) -> Vec<KeyValue> {
         .map(|(key, value)| KeyValue {
             key: key.clone(),
             value: Some(attribute_value(value, key == "http.status_code")),
+            ..Default::default()
         })
         .collect()
 }

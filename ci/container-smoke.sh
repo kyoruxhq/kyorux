@@ -84,6 +84,7 @@ docker run -d --name "$dbless" "${common[@]}" "${fixture_mount[@]}" \
     -e KONG_DATABASE=off -e KONG_DECLARATIVE_CONFIG=/config/kong.yml \
     -p 127.0.0.1::8100 "$image" >/dev/null
 retry docker exec "$dbless" kong health
+docker exec "$dbless" kong-health
 docker exec "$dbless" bash -ec 'read -rd "" name </proc/1/cmdline; test "${name##*/}" = kong'
 dbless_status=$(docker port "$dbless" 8100/tcp)
 retry http_status "$dbless_status" /status/ready 200

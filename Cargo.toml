@@ -17,7 +17,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 edition = "2024"
 rust-version = "1.100.1"
 license = "Apache-2.0"
@@ -61,7 +61,7 @@ native-tls = "0.2"
 multer = "3"
 openssl = "0.10"
 postgres-openssl = "0.5"
-opentelemetry-proto = { version = "0.31", default-features = false, features = ["gen-tonic-messages", "trace", "logs"] }
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "trace", "logs"] }
 percent-encoding = "2"
 pingora-error = { version = "=0.9.1", default-features = false }
 pingora-core = { version = "=0.9.1", default-features = false, features = ["openssl"] }

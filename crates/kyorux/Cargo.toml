@@ -29,4 +29,5 @@ proptest.workspace = true
 form_urlencoded.workspace = true
 kyorux-test-support.workspace = true
 openssl.workspace = true
+pcre2.workspace = true
 serde_json.workspace = true

@@ -52,7 +52,7 @@ Both read your Kong Gateway OSS 3.x configuration and share one image name.
 | --- | --- | --- |
 | Use it for | **Production** | Staging and tests |
 | Engine | Lua on nginx, like Kong OSS | Rust on Pingora |
-| Image | `ghcr.io/kyoruxhq/kyorux-gateway:1.0.4` | `ghcr.io/kyoruxhq/kyorux-gateway:2.0.0-beta.6` |
+| Image | `ghcr.io/kyoruxhq/kyorux-gateway:1.0.5` | `ghcr.io/kyoruxhq/kyorux-gateway:2.0.0-beta.7` |
 | Source | [kyorux-gateway](https://github.com/kyoruxhq/kyorux-gateway) | This repository |
 | Your Lua plugins | Yes | Through a [Lua sidecar](#lua-sidecar), or [ported](docs/plugins.md) |
 | Custom nginx template | Yes | No |
@@ -82,7 +82,7 @@ Not sure? Start with 1.0. You can test 2.0 later with the same configuration.
   for customer plugins.
 - **Kubernetes** - Kong Ingress Controller 3.5.15 verified in DB-less mode,
   including Ingress, Gateway API HTTPRoute, plugins, TLS, TCP/UDP and updates.
-  See the [integration results](docs/kic.md).
+  See the [guide](docs/kubernetes.md) and the [integration results](docs/kic.md).
 
 ## Benchmarks
 
@@ -118,7 +118,7 @@ docker run --rm -p 8000:8000 -p 8100:8100 \
   -e KONG_DECLARATIVE_CONFIG=/kong.yml \
   -e KONG_STATUS_LISTEN=0.0.0.0:8100 \
   -v "$PWD/kong.yml:/kong.yml:ro" \
-  ghcr.io/kyoruxhq/kyorux-gateway:2.0.0-beta.6
+  ghcr.io/kyoruxhq/kyorux-gateway:2.0.0-beta.7
 ```
 
 In Compose or Helm, change the gateway image reference and keep your commands,
@@ -247,7 +247,7 @@ engine. Earlier `X-Forwarded-For` entries can come from the client. See the
   build acceptance. See the [coverage report](docs/compatibility-coverage.md).
 - **288 shared compatibility cases** in [compat/cases](compat/cases), covering
   configuration, routing, plugins, protocols and the Admin API. The
-  2.0.0-beta.6 image passes all of them on amd64 and arm64.
+  2.0.0-beta.7 image passes all of them on amd64 and arm64.
 - [Compatibility notes](docs/compatibility.md) describe supported settings,
   omissions and differences from the Lua engine. Plugin availability is
   broader than full option-by-option parity.
@@ -267,7 +267,7 @@ cargo run --locked -p kyorux-compat -- run --engines kyorux,rust --rust-bin targ
 - [Plugins from a folder](docs/plugins.md)
 - [Configuration and behaviour compatibility](docs/compatibility.md)
 - [Declarative configuration coverage](docs/compatibility-coverage.md)
-- [Kong Ingress Controller](docs/kic.md)
+- [Kubernetes](docs/kubernetes.md) and [Kong Ingress Controller results](docs/kic.md)
 - [Benchmark harness and reproduction](bench/README.md)
 - [Plugin porting guide](PORTING.md) and [source provenance](docs/provenance.tsv)
 - [Rust engine specification](docs/specs/rust-engine.md)
@@ -276,16 +276,17 @@ cargo run --locked -p kyorux-compat -- run --engines kyorux,rust --rust-bin targ
 
 Use the Rust 1.100.1 toolchain pinned in `rust-toolchain.toml` and Pingora 0.9.1
 as pinned in `Cargo.toml`. Linux builds need CMake for zlib-ng and a C toolchain,
-Make, Perl, curl, tar and patch for OpenSSL 3.5.10 LTS.
+Make, Perl, curl, tar, patch and pkg-config for OpenSSL 3.5.10 LTS and PCRE2 10.50.
 
 From the repository root, run this once per shell and again after changing the
-OpenSSL script or patches. The script verifies the official tarball, applies
-`ci/openssl/*.patch` in order and caches native static libraries in
-`target/openssl`. The two flags select those libraries even though Pingora
-enables Cargo's vendored feature.
+native build script or OpenSSL patches. The script verifies both tarballs,
+applies `ci/openssl/*.patch` in order and caches the static libraries in
+`target/native`. Leave `PCRE2_SYS_STATIC` unset so that `pcre2-sys` uses
+pkg-config to find the prepared library.
 
 ```sh
-OPENSSL_DIR=$(ci/build-openssl.sh) && export OPENSSL_DIR OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1
+OPENSSL_DIR=$(ci/build-native.sh) && export OPENSSL_DIR OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1
+export PKG_CONFIG_PATH="$OPENSSL_DIR/lib/pkgconfig" LIBPCRE2_8_STATIC=1
 ```
 
 Install the guest target once with `rustup target add wasm32-unknown-unknown`.

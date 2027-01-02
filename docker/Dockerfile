@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The build context holds kyorux-amd64 and/or kyorux-arm64, or a single kyorux
-# built for the target platform, plus the licence files. OpenSSL is linked
-# statically. ci/build-image.sh prepares it.
+# built for the target platform, plus the licence files. ci/build-image.sh
+# links OpenSSL and PCRE2 statically.
 FROM debian:trixie-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
@@ -65,6 +65,12 @@ esac
 export KONG_NGINX_DAEMON="${KONG_NGINX_DAEMON:-off}"
 exec "$@"
 ENTRYPOINT
+
+# Kong's image has this command, and charts use it as the liveness probe.
+COPY --chmod=0755 <<'HEALTH' /usr/local/bin/kong-health
+#!/bin/sh
+exec kong health "$@"
+HEALTH
 
 # OpenSSL looks for the system trust store under /usr/local/ssl.
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \

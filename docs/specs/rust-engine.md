@@ -155,11 +155,13 @@ TLS. Restart to replace key material.
 
 The client connects to `wss://HOST:PORT/v1/outlet` with a per-process UUID,
 hostname and Kong version 3.9.4. The binary JSON `basic_info` lists the
-native factories with their handler versions. Each binary `reconfigure` is
-one gzip member containing a JSON envelope. The WebSocket message limit is
-16 MiB and the inflated limit is 64 MiB. The authenticated CP supplies a
-32-digit hexadecimal `config_hash`. Component hashes are optional and
-checked for format and consistency of `hashes.config` with the overall hash.
+native factories with their handler versions. With `--lua-sidecar`, it also
+lists names from `plugins` that have no factory. It omits their `version` field.
+Each binary `reconfigure` is one gzip member containing a JSON envelope.
+The WebSocket message limit is 16 MiB. The inflated limit is 64 MiB.
+The authenticated CP supplies a 32-digit hexadecimal `config_hash`.
+Component hashes are optional and checked for format and consistency of
+`hashes.config` with the overall hash.
 Rust rebuilds the full revision and skips a repeat of the active hash.
 Legacy messages without `config_hash` are rejected.
 
@@ -219,15 +221,23 @@ sidecar owns every plugin phase and its response headers. A sidecar failure
 before the response starts returns a Kong-style 502. The debug log records
 `lua_sidecar=true` on delegation. Rust skips the Prometheus plugin samples
 for those requests. Connection and ingress counters remain per process.
+Each delegated request uses a fresh connection. This avoids stale sockets
+when the Lua gateway reloads. Each connection attempt has a 2-second limit
+including DNS, with at most one retry. A POST is not retried once it was
+sent. Service read and write timeouts still apply.
 
-Run the sidecar as a private DB-less Kyorux instance with the same config.
+In traditional mode, both gateways can use the same PostgreSQL database.
+There is no second configuration to keep in sync. In DB-less mode, keep both configurations
+in sync at startup, on SIGHUP and after Admin API updates. A hybrid push
+configures only the Rust data plane.
+
+Run the Lua gateway on a private listener.
 Set its `trusted_ips` to the Rust source address and `real_ip_header` to
 `X-Real-IP`. Leave `real_ip_recursive` off. Only the Rust engine should be
 able to reach the sidecar proxy listener. The incoming portion of
 `X-Forwarded-For` remains client-controlled. If routes match the listener
 port, use the sidecar's `port_maps` to map the Rust listen port to the
-sidecar listen port, for example `8000:8002`. Operators keep the two
-configurations synchronized across startup, SIGHUP, and admin updates.
+sidecar listen port, for example `8000:8002`.
 Rust does not distribute config or check sidecar readiness during builds.
 
 The forwarding rules use `kong/runloop/handler.lua`,

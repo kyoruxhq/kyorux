@@ -410,6 +410,10 @@ mod tests {
         ] {
             assert!(identity(&malformed.parse().unwrap()).is_none());
         }
+        let unversioned = r#"{"type":"basic_info","plugins":[{"name":"sidecar-only"}]}"#;
+        let info: BasicInfo = serde_json::from_str(unversioned).unwrap();
+        assert_eq!(info.plugins[0].name, "sidecar-only");
+        assert!(info.plugins[0].version.is_none());
         let empty = r#"{"type":"basic_info","plugins":{}}"#;
         assert!(
             serde_json::from_str::<BasicInfo>(empty)

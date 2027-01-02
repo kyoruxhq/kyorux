@@ -292,6 +292,9 @@ The sidecar runs the entire plugin chain of a route. It does not know folder
 plugins, so a route cannot combine a folder plugin with a plugin that needs
 the sidecar. The configuration is rejected with both names. Lua files in
 the folder are ignored.
+Each delegated request uses a fresh connection. Each connection attempt
+has a 2-second limit including DNS, with at most one retry. A POST is not
+retried once it was sent. Service read and write timeouts still apply.
 
 ## System CA discovery
 
@@ -1856,9 +1859,10 @@ would have revoked access. Monitor the active hash and DP logs.
 
 Under `GET /clustering/data-planes` on the CP, a missing configured plugin
 produces `plugin_set_incompatible` and a version conflict can produce
-`plugin_version_incompatible`. The CP withholds that snapshot. This also
-affects custom plugins installed only in a sidecar. When the CP sends a
-snapshot that fails local validation, the DP logs the failing item and
+`plugin_version_incompatible`. The CP withholds that snapshot. With
+`--lua-sidecar`, the DP also advertises names in `plugins` that have no
+factory. It omits their versions, so the CP checks only their presence.
+If a snapshot fails local validation, the DP logs the failing item and
 continues reporting the previous `config_hash`. **The CP can still show
 `sync_status: normal` in this case.** The self-managed v1 reader accepts only
 32-byte pings after the handshake. A binary error report would disconnect

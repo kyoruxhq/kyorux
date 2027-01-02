@@ -197,6 +197,81 @@ async fn capture_upstream(
     (head, String::from_utf8(body).unwrap())
 }
 
+fn sidecar_proxy(addr: std::net::SocketAddr) -> Arc<pingora_proxy::HttpProxy<KyoruxProxy>> {
+    let config = Config::parse(
+        r#"
+_format_version: '3.0'
+services:
+  - host: 127.0.0.1
+    connect_timeout: 60000
+    retries: 5
+    routes: [{paths: [/]}]
+    plugins: [{name: custom-lua}]
+"#,
+    )
+    .unwrap();
+    let rev =
+        Revision::build_with_delegation(&config, DefaultsProfile::Kyorux, Arc::default()).unwrap();
+    let mut handler = proxy_handler(rev);
+    handler.lua_sidecar = Some(addr.to_string().parse().unwrap());
+    Arc::new(pingora_proxy::http_proxy(&Arc::default(), handler))
+}
+
+#[tokio::test]
+async fn delegated_posts_use_separate_connections() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy = sidecar_proxy(listener.local_addr().unwrap());
+    let peer = tokio::spawn(async move {
+        for _ in 0..2 {
+            let mut stream = BufReader::new(listener.accept().await.unwrap().0);
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                assert_ne!(stream.read_line(&mut head).await.unwrap(), 0);
+            }
+            assert!(head.starts_with("POST / HTTP/1.1\r\n"), "{head}");
+            stream
+                .get_mut()
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n",
+                )
+                .await
+                .unwrap();
+            assert_eq!(stream.read(&mut [0]).await.unwrap(), 0);
+        }
+    });
+    for _ in 0..2 {
+        let wire = exchange_on(proxy.clone(), "/", "Content-Length: 0", "").await;
+        assert!(wire.starts_with("HTTP/1.1 200"), "{wire}");
+    }
+    timeout(Duration::from_secs(5), peer)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn stalled_lua_sidecar_returns_502_within_five_seconds() {
+    // Linux queues one connection at backlog zero and drops subsequent SYNs.
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let listener = socket.listen(0).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let _queued = TcpStream::connect(addr).await.unwrap();
+    let proxy = sidecar_proxy(addr);
+
+    let wire = exchange_on(proxy, "/", "Content-Length: 0", "").await;
+    assert!(wire.starts_with("HTTP/1.1 502"), "{wire}");
+    assert!(
+        wire.to_ascii_lowercase().contains("\r\nx-kong-request-id:"),
+        "{wire}"
+    );
+    assert!(
+        wire.contains("An invalid response was received from the upstream server"),
+        "{wire}"
+    );
+}
+
 #[tokio::test]
 async fn preread_replays_over_pingora_limit_and_reframes_replacements() {
     for (path, size) in [

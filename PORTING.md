@@ -6,30 +6,37 @@ add the calls you needed, never speculative ones.
 
 ## Customer Lua plugins
 
-A customer plugin without a native factory can run in a DB-less Lua Kyorux
+A customer plugin without a native factory can run in a Lua Kyorux
 sidecar via `kyorux serve --lua-sidecar HOST:PORT`. Rust routes the request,
 then sends it to the sidecar to run the entire chain. This preserves the
 interaction between authentication and consumer-scoped plugins. Use
 `kyorux config check --file kong.yml --lua-sidecar HOST:PORT` to see which
 routes will take this path. Install the plugin in the sidecar and validate
-its schema there. The engine spec covers [the forwarding and trust settings](docs/specs/rust-engine.md#lua-sidecar-delegation).
+its schema there.
+
+In traditional mode, the Rust engine and Lua gateway can share one PostgreSQL
+database. There is no second configuration to keep in sync. In DB-less mode, give both gateways the same
+configuration. See [forwarding and trust settings](docs/specs/rust-engine.md#lua-sidecar-delegation).
 
 ## Hybrid plugin checks
 
 Register native factories in the registry used by `revision::plugin_factories`.
 The v1 handshake advertises each factory's `name()` and `version()`. Use
-the version from the corresponding Lua handler. The CP checks configured
-plugins for presence, equal major versions and a DP minor version no newer
-than its own. It may also rewrite fields for older gateway versions.
+the version from the corresponding Lua handler. With `--lua-sidecar`, the DP
+also advertises names in its `plugins` setting that have no factory. It
+omits the `version` field for those names.
+
+The CP checks that configured plugins are present. It compares versions
+only when both sides provide one. Major versions must match. The DP minor
+version must be no newer than the CP's. The CP may also rewrite fields
+for older gateway versions.
 Test the full CP export with defaults, nulls and flattened UUID references.
 A matching version alone cannot establish that every option is supported.
 
-The engine advertises only native factories even with `--lua-sidecar`.
-A CP with a configured sidecar-only plugin may withhold the entire push.
-Delegation for a received configuration follows normal revision validation.
-Operators still supply the sidecar configuration separately. See
+The DP validates each push and delegates matching routes. The push does
+not configure the sidecar. See
 `kong/clustering/init.lua`, `kong/clustering/compat/init.lua` and
-`spec/02-integration/09-hybrid_mode/09-config-compat_spec.lua` at `8721e38d9`.
+`spec/02-integration/09-hybrid_mode/{01-sync,09-config-compat}_spec.lua` at `8721e38d9`.
 
 ## Hybrid control plane
 
