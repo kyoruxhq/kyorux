@@ -77,6 +77,7 @@ const RING_UNAVAILABLE: ErrorType = ErrorType::CustomCode(NO_PEER, 503);
 pub(crate) const FILTER_FAILED: ErrorType = ErrorType::Custom("response filter failed");
 // Preserve Pingora's previous default cap for services with direct DNS.
 const DIRECT_RETRIES: u16 = 15;
+const SIDECAR_CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub struct RequestCtx {
     body_rejected: bool,
@@ -873,12 +874,13 @@ impl ProxyHttp for KyoruxProxy {
             self.respond_with_tracing(session, ctx, response).await?;
             return Ok(true);
         }
+        ctx.service_id = route.service_id;
         if route.delegated {
             ctx.delegated = true;
+            ctx.retries_left = 1;
             tracing::debug!(route = %route.name, lua_sidecar = true, "delegating request");
             return Ok(false);
         }
-        ctx.service_id = route.service_id;
         ctx.preserve_host = route.preserve_host;
         ctx.unbuffered = !route.request_buffering;
         if let Some(upstream) = route.service_id.and_then(|id| rev.upstreams.get(&id)) {
@@ -1245,24 +1247,30 @@ impl ProxyHttp for KyoruxProxy {
                 .lua_sidecar
                 .as_ref()
                 .expect("delegation requires a sidecar");
-            let addr = self
-                .dns
-                .resolve(&sidecar.host, sidecar.port)
-                .await
-                .ok_or_else(|| {
-                    Error::explain(
-                        ErrorType::HTTPStatus(502),
-                        "Lua sidecar name resolution failed",
-                    )
-                })?;
+            let started = Instant::now();
+            let Ok(Some(addr)) = tokio::time::timeout(
+                SIDECAR_CONNECT_TIMEOUT,
+                self.dns.resolve(&sidecar.host, sidecar.port),
+            )
+            .await
+            else {
+                return Err(Error::explain(
+                    ErrorType::HTTPStatus(502),
+                    "Lua sidecar name resolution failed",
+                ));
+            };
             if self.access_log.enabled() {
                 ctx.log_upstream_selected(addr);
             }
             let mut peer = HttpPeer::new(addr, false, String::new());
-            let timeout = Some(Duration::from_secs(60));
-            peer.options.connection_timeout = timeout;
-            peer.options.read_timeout = timeout;
-            peer.options.write_timeout = timeout;
+            peer.options.connection_timeout =
+                Some(SIDECAR_CONNECT_TIMEOUT.saturating_sub(started.elapsed()));
+            let service = ctx
+                .service_id
+                .and_then(|id| ctx.revision.as_ref()?.upstreams.get(&id));
+            let default = Duration::from_secs(60);
+            peer.options.read_timeout = Some(service.map_or(default, |up| up.read_timeout));
+            peer.options.write_timeout = Some(service.map_or(default, |up| up.write_timeout));
             return Ok(Box::new(peer));
         }
         let service_id = ctx
@@ -1489,7 +1497,8 @@ impl ProxyHttp for KyoruxProxy {
                 .is_none_or(|pdk| pdk.upstream.method.is_idempotent());
         if !replayable_method || session.as_ref().retry_buffer_truncated() {
             error.set_retry(false);
-        } else if ctx.service_id.is_some()
+        } else if !ctx.delegated
+            && ctx.service_id.is_some()
             && failed_before_headers
             && matches!(
                 error.etype(),
@@ -2776,6 +2785,8 @@ fn forward_to_sidecar(
     for &name in HOP_BY_HOP_HEADERS {
         req.remove_header(name);
     }
+    // Pingora pools the stream before checking idle timeouts. Avoid stale sockets on Lua reload.
+    req.insert_header("Connection", "close")?;
 
     let client = client.to_string();
     let mut xff = Vec::new();
@@ -3396,7 +3407,7 @@ services:
         forward_to_sidecar(&mut req, Ipv4Addr::LOCALHOST.into(), 443, "https").unwrap();
         assert_eq!(req.headers["x-forwarded-proto"], "https");
         assert!(!req.headers.contains_key("x-local"));
-        assert!(!req.headers.contains_key("connection"));
+        assert_eq!(req.headers["connection"], "close");
         assert!(!req.headers.contains_key("keep-alive"));
     }
 

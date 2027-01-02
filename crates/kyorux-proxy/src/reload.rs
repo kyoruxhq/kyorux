@@ -146,7 +146,7 @@ pub(crate) struct Reload {
     dicts: Arc<SharedDicts>,
     pub(crate) proxy_cache: Arc<ProxyCacheFactory>,
     defaults: DefaultsProfile,
-    lua_sidecar: bool,
+    pub(crate) lua_sidecar: bool,
     router_flavor: RouterFlavor,
     source: Source,
     state_dir: Option<PathBuf>,

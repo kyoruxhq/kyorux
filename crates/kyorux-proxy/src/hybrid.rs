@@ -6,7 +6,7 @@ pub(crate) use control_plane::ControlPlane;
 pub use control_plane::ControlPlaneOptions;
 pub(crate) use export::Export;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
@@ -193,12 +193,7 @@ impl DataPlane {
     ) -> Result<()> {
         let mut published = self.reload.published.subscribe();
         let folder = self.reload.loaded_folder_plugins();
-        let info = basic_info(
-            self.reload.defaults(),
-            &self.reload.settings,
-            &folder,
-            &self.labels,
-        );
+        let info = basic_info(&self.reload, &folder, &self.labels);
         let mut ws = timeout(IO_TIMEOUT, self.connect(info)).await??;
         tracing::info!(cp = %self.address, "connected to control plane");
         let mut deadline = Instant::now() + PING_WAIT;
@@ -311,14 +306,23 @@ fn plugin_versions(
 }
 
 fn basic_info(
-    defaults: DefaultsProfile,
-    settings: &crate::RevisionSettings,
+    reload: &Reload,
     folder: &kyorux_wasm::PluginSet,
     labels: &BTreeMap<String, String>,
 ) -> Message {
-    let plugins: Vec<_> = plugin_versions(defaults, settings, folder)
+    let versions = plugin_versions(reload.defaults(), &reload.settings, folder);
+    let mut names: BTreeSet<_> = versions.keys().collect();
+    if reload.lua_sidecar
+        && let Some(enabled) = &reload.settings.plugins
+    {
+        names.extend(enabled);
+    }
+    let plugins: Vec<_> = names
         .into_iter()
-        .map(|(name, version)| json!({"name": name, "version": version}))
+        .map(|name| match versions.get(name) {
+            Some(version) => json!({"name": name, "version": version}),
+            None => json!({"name": name}),
+        })
         .collect();
     Message::binary(
         json!({
@@ -471,18 +475,29 @@ mod tests {
         }
     }
 
-    #[test]
-    fn data_plane_advertises_folder_plugins() {
-        let settings = folder_settings();
-        let Message::Binary(info) = basic_info(
+    fn data_plane(lua_sidecar: bool) -> Reload {
+        Reload::new(
+            Source::DataPlane(None),
+            None,
             DefaultsProfile::Kyorux,
-            &settings,
-            &settings.folder_plugins,
-            &BTreeMap::new(),
-        ) else {
+            lua_sidecar,
+            Default::default(),
+        )
+    }
+
+    fn hello(dp: &Reload) -> Value {
+        let Message::Binary(info) = basic_info(dp, &dp.loaded_folder_plugins(), &BTreeMap::new())
+        else {
             panic!("expected binary basic_info");
         };
-        let info: Value = serde_json::from_slice(&info).unwrap();
+        serde_json::from_slice(&info).unwrap()
+    }
+
+    #[test]
+    fn data_plane_advertises_folder_plugins() {
+        let dp = data_plane(false);
+        dp.initialize_folder_plugins(folder_settings().folder_plugins);
+        let info = hello(&dp);
         assert!(
             info["plugins"]
                 .as_array()
@@ -512,15 +527,7 @@ mod tests {
 
     #[test]
     fn handshake_is_binary_and_reports_native_factories_only() {
-        let Message::Binary(info) = basic_info(
-            DefaultsProfile::Kyorux,
-            &crate::RevisionSettings::default(),
-            &Default::default(),
-            &BTreeMap::new(),
-        ) else {
-            panic!("expected binary basic_info");
-        };
-        let info: Value = serde_json::from_slice(&info).unwrap();
+        let info = hello(&data_plane(false));
         assert_eq!(info["type"], "basic_info");
         let plugins = info["plugins"].as_array().unwrap();
         assert!(plugins.iter().all(|p| p["version"] == "3.9.4"));
@@ -528,6 +535,34 @@ mod tests {
             assert!(plugins.iter().any(|p| p["name"] == name));
         }
         assert!(!plugins.iter().any(|p| p["name"] == "custom-lua"));
+    }
+
+    #[test]
+    fn sidecar_plugins_require_delegation_for_handshake_and_sync() {
+        let node = |sidecar| {
+            let mut dp = data_plane(sidecar);
+            Arc::make_mut(&mut dp.settings).plugins =
+                Some(BTreeSet::from(["key-auth".into(), "sidecar-only".into()]));
+            dp
+        };
+        let native = json!({"name": "key-auth", "version": KONG_VERSION});
+        let mut msg = payload();
+        msg["config_table"]["routes"] = json!([{"name": "agent", "paths": ["/agent"]}]);
+        msg["config_table"]["plugins"] = json!([{"name": "sidecar-only"}]);
+        let frame = gzip(&msg);
+
+        let plain = node(false);
+        assert_eq!(hello(&plain)["plugins"], json!([native]));
+        assert!(reconfigure(&plain, &frame).is_err());
+
+        let dp = node(true);
+        assert_eq!(
+            hello(&dp)["plugins"],
+            json!([native, {"name": "sidecar-only"}])
+        );
+        reconfigure(&dp, &frame).unwrap();
+        let revision = dp.active.load_full().unwrap();
+        assert!(revision.delegated_routes().eq(["agent"]));
     }
 
     #[test]
@@ -592,13 +627,7 @@ mod tests {
 
     #[test]
     fn rejects_other_workspaces_and_unknown_parameters() {
-        let dp = Reload::new(
-            Source::DataPlane(None),
-            None,
-            DefaultsProfile::Kyorux,
-            false,
-            Default::default(),
-        );
+        let dp = data_plane(false);
         for (field, rows) in [
             ("workspaces", json!([{"name":"default"},{"name":"tenant"}])),
             ("parameters", json!([{"key":"unsupported"}])),

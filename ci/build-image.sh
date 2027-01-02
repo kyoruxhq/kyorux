@@ -19,10 +19,10 @@ mkdir -p target/cargo-home
 build() {
     docker run --rm --user "$(id -u):$(id -g)" --sysctl net.ipv6.conf.all.disable_ipv6=0 \
         -v "$root:$root" -w "$root" -e HOME=/tmp -e CARGO_HOME="$root/target/cargo-home" \
-        -e CARGO_TARGET_DIR="$root/target" -e OPENSSL_DIR "$builder" "$@"
+        -e CARGO_TARGET_DIR="$root/target" -e OPENSSL_DIR -e PKG_CONFIG_PATH "$builder" "$@"
 }
-OPENSSL_DIR=$(build ci/build-openssl.sh)
-export OPENSSL_DIR
+OPENSSL_DIR=$(build ci/build-native.sh)
+export OPENSSL_DIR PKG_CONFIG_PATH="$OPENSSL_DIR/lib/pkgconfig"
 context=$(mktemp -d "$root/target/image-XXXXXX")
 cp LICENSE NOTICE crates/kyorux-session/LICENSE.lua-resty-session "$context/"
 build cargo about generate --locked --fail docker/licenses.hbs > "$context/THIRD-PARTY-LICENSES.txt"
@@ -30,14 +30,15 @@ build cargo about generate --locked --fail docker/licenses.hbs > "$context/THIRD
     version_key=${OPENSSL_DIR##*/}
     printf '\nOpenSSL %s (with upstream patches)\n' "${version_key%%-*}"
     cat "$OPENSSL_DIR/LICENSE.txt"
+    printf '\nPCRE2 and SLJIT\n'
+    cat "$OPENSSL_DIR/PCRE2-LICENSE.txt"
 } >> "$context/THIRD-PARTY-LICENSES.txt"
 # The crates that bundle C libraries carry only their own licence file.
-for library in 'luajit-src-*/luajit2/COPYRIGHT' 'libmimalloc-sys-*/c_src/mimalloc/*/LICENSE' 'pcre2-sys-*/upstream/include/pcre2.h'; do
+for library in 'luajit-src-*/luajit2/COPYRIGHT' 'libmimalloc-sys-*/c_src/mimalloc/*/LICENSE'; do
     files=$(compgen -G "$root/target/cargo-home/registry/src/*/$library")
     while IFS= read -r file; do
         printf '\n%s\n%s\n\n' "$(printf '=%.0s' {1..80})" "${file#*/registry/src/*/}"
-        # Of the PCRE2 header, keep only the notice at the top.
-        sed '/^#ifndef/,$d' "$file"
+        cat "$file"
     done <<<"$files" >> "$context/THIRD-PARTY-LICENSES.txt"
 done
 host=$(build rustc -vV | sed -n 's/^host: //p')
@@ -54,6 +55,11 @@ python3 bench/run.py --engines rust --pgo-dir "$profiles" --release-dir "$bin" \
     --load-threads 4 --connections 128 --runs 1 --warmup 1 --seconds 3 --output-dir "$root/target/pgo-results"
 build cargo pgo optimize --profiles-dir "$profiles" -- --locked -p kyorux --target "$host"
 
+dynamic=$(build readelf -d "$bin/kyorux")
+if [[ $dynamic == *libpcre2* ]]; then
+    echo "The release binary must link PCRE2 statically" >&2
+    exit 1
+fi
 build target/release/kyorux-compat run --engines rust --rust-bin "$bin/kyorux" --junit target/compat-image.xml
 
 cp "$bin/kyorux" "$context/kyorux-$arch"

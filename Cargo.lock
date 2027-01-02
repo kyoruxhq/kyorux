@@ -1655,7 +1655,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "clap",
  "form_urlencoded",
@@ -1665,6 +1665,7 @@ dependencies = [
  "kyorux-test-support",
  "mimalloc",
  "openssl",
+ "pcre2",
  "proptest",
  "serde_json",
  "tempfile",
@@ -1675,7 +1676,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-bench"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1691,7 +1692,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-compat"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1715,7 +1716,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-config"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "base64 0.22.1",
  "kyorux-router",
@@ -1730,7 +1731,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-config-coverage"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "anyhow",
  "clap",
@@ -1744,7 +1745,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-pdk"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1782,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-plugins"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1821,7 +1822,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-proxy"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -1872,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-router"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "atc-router",
  "form_urlencoded",
@@ -1884,7 +1885,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-session"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "base64 0.22.1",
  "flate2 1.1.11 (git+https://github.com/rust-lang/flate2-rs?rev=cd06529164c5447958f309e649ffe6c9d6329865)",
@@ -1900,7 +1901,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-test-support"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "tempfile",
  "tokio",
@@ -1908,7 +1909,7 @@ dependencies = [
 
 [[package]]
 name = "kyorux-wasm"
-version = "2.0.0-beta.6"
+version = "2.0.0-beta.7"
 dependencies = [
  "async-trait",
  "bytes",
@@ -2505,9 +2506,9 @@ dependencies = [
 
 [[package]]
 name = "opentelemetry"
-version = "0.31.0"
+version = "0.33.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b84bcd6ae87133e903af7ef497404dda70c60d0ea14895fc8a5e6722754fc2a0"
+checksum = "8c1f1a6ac9c875a4941e4c7c085b61e8f4daa326de03b4701768c3491a6ad9ee"
 dependencies = [
  "futures-core",
  "futures-sink",
@@ -2518,28 +2519,27 @@ dependencies = [
 
 [[package]]
 name = "opentelemetry-proto"
-version = "0.31.0"
+version = "0.33.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7175df06de5eaee9909d4805a3d07e28bb752c34cab57fa9cff549da596b30f"
+checksum = "d576f5dddc3299341bcd85a04be17b2564844c0c9563214f02d85f2524d1afae"
 dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "prost",
- "tonic",
- "tonic-prost",
 ]
 
 [[package]]
 name = "opentelemetry_sdk"
-version = "0.31.0"
+version = "0.33.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e14ae4f5991976fd48df6d843de219ca6d31b01daaab2dad5af2badeded372bd"
+checksum = "372a912db2974d1990207006fd0e3aa0ef3fd4ad3be43c65cfaadf2206866061"
 dependencies = [
  "futures-channel",
  "futures-executor",
  "futures-util",
  "opentelemetry",
  "percent-encoding",
+ "portable-atomic",
  "rand 0.9.5",
  "thiserror",
 ]
@@ -2712,26 +2712,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
 dependencies = [
  "siphasher",
-]
-
-[[package]]
-name = "pin-project"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6c2123f4708bbd422630a6dae7c03f678b1ce1f1c99e4c4b3beac69c8174cc9"
-dependencies = [
- "pin-project-internal",
-]
-
-[[package]]
-name = "pin-project-internal"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]
@@ -3853,12 +3833,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sync_wrapper"
-version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
-
-[[package]]
 name = "synstructure"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4131,51 +4105,6 @@ dependencies = [
  "pin-project-lite",
  "tokio",
 ]
-
-[[package]]
-name = "tonic"
-version = "0.14.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4afa42e3e9b8699a6306ba7dc44fb6f276300b0e1ea1a53f6e7a1571575c7673"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "bytes",
- "http",
- "http-body",
- "http-body-util",
- "percent-encoding",
- "pin-project",
- "sync_wrapper",
- "tokio-stream",
- "tokio-util",
- "tower-layer",
- "tower-service",
- "tracing",
-]
-
-[[package]]
-name = "tonic-prost"
-version = "0.14.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "661635665bad9a3fe07d971e82b445144a7821a2e30658a8ba42ac16a7018179"
-dependencies = [
- "bytes",
- "prost",
- "tonic",
-]
-
-[[package]]
-name = "tower-layer"
-version = "0.3.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
-
-[[package]]
-name = "tower-service"
-version = "0.3.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
 name = "tracing"

@@ -460,8 +460,9 @@ SH
     load_image "$oracle_rollout"
     check_rollout oracle "$oracle" "$oracle_rollout"
 
-    OPENSSL_DIR=$(taskset -c "$cpus" ci/build-openssl.sh)
+    OPENSSL_DIR=$(taskset -c "$cpus" ci/build-native.sh)
     export OPENSSL_DIR OPENSSL_STATIC=1 OPENSSL_NO_VENDOR=1
+    export PKG_CONFIG_PATH="$OPENSSL_DIR/lib/pkgconfig" LIBPCRE2_8_STATIC=1
     taskset -c "$cpus" cargo build --locked -p kyorux -p kyorux-compat
     mkdir "$run/image"
     strip -o "$run/image/kyorux" target/debug/kyorux
